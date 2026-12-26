@@ -1,0 +1,19 @@
+// See https://svelte.dev/docs/kit/types#app.d.ts
+// for information about these interfaces
+import type { AuthenticatedUser } from './lib/server/auth';
+
+declare global {
+	namespace App {
+		// interface Error {}
+		interface Locals {
+			user: AuthenticatedUser | null;
+		}
+		interface PageData {
+			user: AuthenticatedUser | null;
+		}
+		// interface PageState {}
+		// interface Platform {}
+	}
+}
+
+export {};

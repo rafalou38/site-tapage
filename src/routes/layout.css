@@ -1,0 +1,10 @@
+@import 'tailwindcss';
+@plugin '@tailwindcss/forms';
+@plugin '@tailwindcss/typography';
+
+
+body {
+    /* dark background */
+  @apply bg-neutral-900 text-gray-100;
+  /* background-color: #181818; */
+}
