@@ -9,11 +9,11 @@
 
 	let collapsed = $state(false);
 
-	function isActive(path: '/admin/products' | '/admin/stocks' | '/admin/orders' | '/admin/users') {
+	function isActive(path: '/admin/products' | '/admin/stocks' | '/admin/orders' | '/admin/users' | '/admin/sell') {
 		return page.url.pathname === resolve(path);
 	}
 
-	function navClass(path: '/admin/products' | '/admin/stocks' | '/admin/orders' | '/admin/users') {
+	function navClass(path: '/admin/products' | '/admin/stocks' | '/admin/orders' | '/admin/users' | '/admin/sell') {
 		return [
 			'flex items-center justify-center rounded-md border py-2.5 text-sm font-medium transition-all',
 			collapsed ? 'px-0 gap-0' : 'gap-3 px-3',
@@ -72,6 +72,37 @@
 			<p
 				class={[
 					'mb-2 px-2 text-xs font-semibold tracking-wider text-neutral-500 uppercase transition-all',
+					collapsed ? 'gestion-col' : 'h-4 w-full opacity-100'
+				]}
+			>
+				Vente
+			</p>
+			<nav aria-label="Navigation de Vente" class="flex flex-col gap-1">
+				<a
+					class={navClass('/admin/sell')}
+					href={resolve('/admin/sell')}
+					aria-current={isActive('/admin/sell') ? 'page' : undefined}
+					aria-label="Produits"
+					title={collapsed ? 'Produits' : undefined}
+				>
+					<Icon
+						icon="mdi:cash-register"
+						class={`size-5 shrink-0 transition-transform`}
+					/>
+					<span
+						class={[
+							'overflow-hidden text-nowrap transition-all grow',
+							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
+						]}
+						aria-hidden={collapsed}
+					>
+						Perm vente
+					</span>
+				</a>
+			</nav>
+			<p
+				class={[
+					'mb-2 mt-2 px-2 text-xs font-semibold tracking-wider text-neutral-500 uppercase transition-all',
 					collapsed ? 'gestion-col' : 'h-4 w-full opacity-100'
 				]}
 			>
@@ -163,6 +194,29 @@
 						Utilisateurs
 					</span>
 				</a>
+				<a
+					class={navClass('/admin/logs')}
+					href={resolve('/admin/logs')}
+					aria-current={isActive('/admin/logs') ? 'page' : undefined}
+					aria-label="Logs"
+					title={collapsed ? 'Logs' : undefined}
+				>
+					<Icon
+						icon="mdi:file-document-outline"
+						class={`size-5 shrink-0 transition-transform`}
+					/>
+					<span
+						class={[
+							'overflow-hidden text-nowrap transition-all grow',
+							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
+						]}
+						aria-hidden={collapsed}
+					>
+						Historique
+					</span>
+				</a>
+
+
 			</nav>
 
 			<div class="mt-auto border-t border-neutral-800 pt-3">
@@ -203,6 +257,7 @@
 		/* @apply mb-2 px-2 text-xs font-semibold tracking-wider text-neutral-500 uppercase transition-all;
 		m-0 px-0 w-0 h-0 opacity-0 */
 		margin-bottom: 0;
+		/* margin-top: 0; */
 		padding-left: 0;
 		padding-right: 0;
 		width: 0;

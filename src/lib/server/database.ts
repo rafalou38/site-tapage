@@ -1,11 +1,16 @@
 import { env } from 'node:process';
-import { MongoClient, type Document } from 'mongodb';
+import { MongoClient, MongoServerError, type Document } from 'mongodb';
 import type { AuthenticatedUser } from './auth';
+import type { Product, ProductInput } from '../product';
 
 interface UserDocument extends Document, AuthenticatedUser {
 	_id: string;
 	createdAt: Date;
 	updatedAt: Date;
+}
+
+interface ProductDocument extends Document, Omit<Product, 'path'> {
+	_id: string;
 }
 
 let clientPromise: Promise<MongoClient> | undefined;
@@ -95,6 +100,91 @@ export async function isUserAdmin(uid: string): Promise<boolean> {
 	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
 	const users = database.collection<UserDocument>('users');
 	return (await users.findOne({ _id: uid, roles: 'admin' }, { projection: { _id: 1 } })) !== null;
+}
+
+export async function getUserAccess(
+	uid: string
+): Promise<Pick<AuthenticatedUser, 'roles' | 'groups'> | null> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const user = await database
+		.collection<UserDocument>('users')
+		.findOne({ _id: uid }, { projection: { roles: 1, groups: 1 } });
+
+	if (!user) return null;
+	return { roles: user.roles ?? [], groups: user.groups ?? [] };
+}
+
+export async function getProductsForGroups(groups: string[] | null): Promise<Product[]> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const products = database.collection<ProductDocument>('products');
+	const filter = groups === null ? {} : { group: { $in: groups } };
+	const documents = await products.find(filter).sort({ updatedAt: -1 }).toArray();
+
+	return documents.map(({ _id, ...product }) => ({ ...product, path: _id }));
+}
+
+export async function getProductByPath(path: string): Promise<Product | null> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const document = await database.collection<ProductDocument>('products').findOne({ _id: path });
+	if (!document) return null;
+
+	const { _id, ...product } = document;
+	return { ...product, path: _id };
+}
+
+export async function insertProduct(product: ProductInput, createdBy: string): Promise<boolean> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const now = new Date();
+
+	try {
+		await database.collection<ProductDocument>('products').insertOne({
+			_id: product.path,
+			group: product.group,
+			name: product.name,
+			description: product.description,
+			variants: product.variants,
+			images: product.images,
+			createdAt: now,
+			updatedAt: now,
+			createdBy
+		});
+		return true;
+	} catch (cause) {
+		if (cause instanceof MongoServerError && cause.code === 11000) return false;
+		throw cause;
+	}
+}
+
+export async function updateProduct(
+	path: string,
+	product: Pick<ProductInput, 'name' | 'description' | 'variants' | 'images'>
+): Promise<boolean> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const result = await database.collection<ProductDocument>('products').updateOne(
+		{ _id: path },
+		{
+			$set: {
+				name: product.name,
+				description: product.description,
+				variants: product.variants,
+				images: product.images,
+				updatedAt: new Date()
+			}
+		}
+	);
+	return result.matchedCount > 0;
+}
+
+export async function deleteProduct(path: string): Promise<boolean> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const result = await database.collection<ProductDocument>('products').deleteOne({ _id: path });
+	return result.deletedCount > 0;
 }
 
 export async function searchUsersToManage(query: string): Promise<AuthenticatedUser[]> {

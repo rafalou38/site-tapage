@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { PageProps } from './$types';
+	import { getGroupStyle } from '#lib/group-style.ts';
 
 	interface SearchUser {
 		uid: string;
@@ -78,25 +79,6 @@
 
 	function getInitials(firstName: string, lastName: string) {
 		return `${firstName?.[0] ?? ''}${lastName?.[0] ?? ''}`.toUpperCase();
-	}
-
-	const predefinedHues: Record<string, number> = {
-		// #2cb385
-		"tapage": 160,
-	}
-	function getGroupStyle(group: string) {
-		let hash = 0;
-		for (const character of group) {
-			hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-		}
-
-		let hue: number;
-		if (group in predefinedHues) {
-			hue = predefinedHues[group];
-		}else {
-			hue = hash % 360;
-		}
-		return `color: hsl(${hue} 80% 78%); background-color: hsl(${hue} 65% 45% / 0.18); border-color: hsl(${hue} 55% 55% / 0.45);`;
 	}
 
 	function getFormId(uid: string) {
@@ -316,7 +298,11 @@
 												</legend>
 												<div class="flex gap-5">
 													{#each ['admin', 'manager'] as role (role)}
-														<label class="flex items-center gap-2 text-sm text-neutral-300" class:opacity-50={user.uid === data.currentAdminUid && role === 'admin'}>
+														<label
+															class="flex items-center gap-2 text-sm text-neutral-300"
+															class:opacity-50={user.uid === data.currentAdminUid &&
+																role === 'admin'}
+														>
 															<input
 																type="checkbox"
 																name="roles"
