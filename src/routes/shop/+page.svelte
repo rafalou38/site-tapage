@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
 	import type { PageProps } from './$types';
-	import { getGroupStyle, getGroupSurfaceStyle } from '#lib/group-style.ts';
+	import { getGroupShopStyle, getGroupSurfaceStyle } from '#lib/group-style.ts';
 
 	let { data }: PageProps = $props();
 	let selectedGroup = $state('');
@@ -136,7 +136,7 @@
 												href={`/shop/${product.path}`}
 												class="group overflow-hidden rounded-xl border border-neutral-200 bg-white transition hover:-translate-y-0.5 hover:border-neutral-300 hover:shadow-md"
 											>
-												<div class="relative aspect-[4/5] overflow-hidden bg-neutral-100">
+												<div class="relative aspect-4/5 overflow-hidden bg-neutral-100">
 													{#if product.images[0]}
 														<img
 															src={product.images[0]}
@@ -155,7 +155,7 @@
 												<div class="p-3 sm:p-4">
 													<p
 														class="inline-flex max-w-full truncate rounded-full border px-2 py-0.5 text-[11px] font-medium"
-														style={getGroupStyle(
+														style={getGroupShopStyle(
 															product.group,
 															data.groups.find((group) => group.name === product.group)?.color
 														)}

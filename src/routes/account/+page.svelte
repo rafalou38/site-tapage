@@ -2,7 +2,7 @@
 	import { resolve } from '$app/paths';
 	import Icon from '@iconify/svelte';
 	import type { PageProps } from './$types';
-	import { getGroupStyle } from '#lib/group-style.ts';
+	import { getGroupShopStyle } from '#lib/group-style.ts';
 
 	let { data }: PageProps = $props();
 
@@ -65,7 +65,7 @@
 									<p class="mt-1 flex flex-wrap items-center gap-1.5 text-sm text-neutral-500">
 										<span
 											class="inline-flex rounded-md border px-1.5 py-0.5 text-xs font-medium"
-											style={getGroupStyle(order.group, data.groupColors[order.group])}
+											style={getGroupShopStyle(order.group, data.groupColors[order.group])}
 										>
 											{order.group}
 										</span>

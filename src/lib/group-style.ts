@@ -9,7 +9,12 @@ export function getGroupStyle(group: string, color?: string | null): string {
 
 export function getGroupSurfaceStyle(group: string, color?: string | null): string {
 	const hue = getGroupHue(group, color);
-	return `background-color: hsl(${hue} 45% 88%); color: hsl(${hue} 50% 28%);`;
+	return `background-color: hsl(${hue} 75% 78%); color: hsl(${hue} 75% 22%);`;
+}
+
+export function getGroupShopStyle(group: string, color?: string | null): string {
+	const hue = getGroupHue(group, color);
+	return `background-color: hsl(${hue} 75% 45% / 0.2); color: hsl(${hue} 80% 22%); border-color: hsl(${hue} 65% 42% / 0.65);`;
 }
 
 export function getGroupHue(group: string, color?: string | null): number {
