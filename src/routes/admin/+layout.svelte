@@ -1,129 +1,212 @@
 <script lang="ts">
-	import favicon from '#lib/assets/favicon.ico';
 	import type { LayoutProps } from './$types';
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import Icon from '@iconify/svelte';
-
-	const user = $derived(page.data.user);
+	import { fly } from 'svelte/transition';
 
 	let { children }: LayoutProps = $props();
 
-	let panelWidth = $state(200);
-	let dragging = $state(false);
+	let collapsed = $state(false);
 
-	const handleMovement = (e: MouseEvent) => {
-		if (dragging) {
-			panelWidth = panelWidth + e.movementX;
-			e.preventDefault();
-			e.stopPropagation();
-		}
-	};
+	function isActive(path: '/admin/products' | '/admin/stocks' | '/admin/orders' | '/admin/users') {
+		return page.url.pathname === resolve(path);
+	}
+
+	function navClass(path: '/admin/products' | '/admin/stocks' | '/admin/orders' | '/admin/users') {
+		return [
+			'flex items-center justify-center rounded-md border py-2.5 text-sm font-medium transition-all',
+			collapsed ? 'px-0 gap-0' : 'gap-3 px-3',
+			isActive(path)
+				? 'border-indigo-400/20 bg-indigo-500/10 text-indigo-200'
+				: 'border-transparent text-neutral-400 hover:bg-neutral-800/70 hover:text-neutral-100'
+		];
+	}
 </script>
 
-<svelte:body
-	onmousemove={handleMovement}
-	onmouseup={() => {
-		dragging = false;
-	}}
-/>
+<!-- style={`width: ${collapsed ? 'auto' : '240px'};`} -->
 
-<div class="flex grow">
-	<!-- Sidebar -->
-	<div
-		style={`width: ${panelWidth}px;`}
-		class={[
-			'sidebar',
-			'relative',
-			'flex',
-			'shrink-0',
-			'flex-col',
-			'border-r',
-			'border-neutral-800',
-			'bg-neutral-900',
-			'text-white',
-			{ resizing: dragging }
-		]}
-	>
-		<div class="flex flex-col gap-1 overflow-y-auto">
-			<a
-				class={['item', { active: page.url.pathname === resolve('/admin/products') }]}
-				href={resolve('/admin/products')}
+<div class="flex min-h-0 grow gap-4 bg-neutral-950/30 p-4 text-white">
+	<aside class="flex shrink-0 flex-col overflow-hidden transition-[width] ease-in-out">
+		<div
+			class={[
+				'flex h-full flex-col rounded-md border border-neutral-800 bg-neutral-900 p-2 transition-all'
+			]}
+		>
+			<!-- Top Header -->
+			<div
+				class={[
+					'mb-5 flex h-16 items-center justify-center border-b border-neutral-800 px-2 pb-2 transition-all',
+					collapsed ? 'gap-0' : 'gap-3'
+				]}
 			>
-				<Icon icon="mdi:text-search-variant" class="mr-2" />
-				<span>Produits</span>
-			</a>
-			<a
-				class={['item', { active: page.url.pathname === resolve('/admin/stocks') }]}
-				href={resolve('/admin/stocks')}
+				<div
+					class={[
+						'flex size-9 shrink-0 items-center justify-center rounded-md bg-indigo-500/15 text-indigo-300 ring-1 ring-indigo-400/20 transition-all ring-inset',
+						collapsed ? 'w-12' : ''
+					]}
+				>
+					<Icon icon="mdi:shield-crown-outline" class="size-5" />
+				</div>
+				<div
+					class={[
+						'min-w-0 flex-1 transition-all',
+						collapsed ? 'w-0 opacity-0' : 'w-36 opacity-100'
+					]}
+				>
+					<p
+						transition:fly={{ x: -8, duration: 160 }}
+						class="text-xs font-semibold tracking-[0.16em] text-neutral-500 uppercase"
+					>
+						Espace
+					</p>
+					<p
+						transition:fly={{ x: -8, duration: 160 }}
+						class="truncate font-semibold text-neutral-100"
+					>
+						Administration
+					</p>
+				</div>
+			</div>
+
+			<p
+				class={[
+					'mb-2 px-2 text-xs font-semibold tracking-wider text-neutral-500 uppercase transition-all',
+					collapsed ? 'gestion-col' : 'h-4 w-full opacity-100'
+				]}
 			>
-				<Icon icon="mdi:warehouse" class="mr-2" />
-				<span>Stocks</span>
-			</a>
-			<a
-				class={['item', { active: page.url.pathname === resolve('/admin/orders') }]}
-				href={resolve('/admin/orders')}
-			>
-				<Icon icon="mdi:cart" class="mr-2" />
-				<span>Commandes</span>
-			</a>
-			<a
-				class={['item', { active: page.url.pathname === resolve('/admin/users') }]}
-				href={resolve('/admin/users')}
-			>
-				<Icon icon="mdi:account" class="mr-2" />
-				<span>Utilisateurs</span>
-			</a>
+				Gestion
+			</p>
+
+			<nav aria-label="Navigation d’administration" class="flex flex-col gap-1">
+				<a
+					class={navClass('/admin/products')}
+					href={resolve('/admin/products')}
+					aria-current={isActive('/admin/products') ? 'page' : undefined}
+					aria-label="Produits"
+					title={collapsed ? 'Produits' : undefined}
+				>
+					<Icon
+						icon="mdi:text-search-variant"
+						class={`size-5 shrink-0 transition-transform`}
+					/>
+					<span
+						class={[
+							'overflow-hidden text-nowrap transition-all grow',
+							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
+						]}
+						aria-hidden={collapsed}
+					>
+						Produits
+					</span>
+				</a>
+				<a
+					class={navClass('/admin/stocks')}
+					href={resolve('/admin/stocks')}
+					aria-current={isActive('/admin/stocks') ? 'page' : undefined}
+					aria-label="Stocks"
+					title={collapsed ? 'Stocks' : undefined}
+				>
+					<Icon
+						icon="mdi:warehouse"
+						class={`size-5 shrink-0 transition-transform`}
+					/>
+					<span
+						class={[
+							'overflow-hidden text-nowrap transition-all grow',
+							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
+						]}
+						aria-hidden={collapsed}
+					>
+						Stocks
+					</span>
+				</a>
+				<a
+					class={navClass('/admin/orders')}
+					href={resolve('/admin/orders')}
+					aria-current={isActive('/admin/orders') ? 'page' : undefined}
+					aria-label="Commandes"
+					title={collapsed ? 'Commandes' : undefined}
+				>
+					<Icon
+						icon="mdi:cart"
+						class={`size-5 shrink-0 transition-transform`}
+					/>
+					<span
+						class={[
+							'overflow-hidden text-nowrap transition-all grow',
+							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
+						]}
+						aria-hidden={collapsed}
+					>
+						Commandes
+					</span>
+				</a>
+				<a
+					class={navClass('/admin/users')}
+					href={resolve('/admin/users')}
+					aria-current={isActive('/admin/users') ? 'page' : undefined}
+					aria-label="Utilisateurs"
+					title={collapsed ? 'Utilisateurs' : undefined}
+				>
+					<Icon
+						icon="mdi:account"
+						class={`size-5 shrink-0 transition-transform`}
+					/>
+					<span
+						class={[
+							'overflow-hidden text-nowrap transition-all grow',
+							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
+						]}
+						aria-hidden={collapsed}
+					>
+						Utilisateurs
+					</span>
+				</a>
+			</nav>
+
+			<div class="mt-auto border-t border-neutral-800 pt-3">
+				<button
+					type="button"
+					class={[
+						'cursor-pointer flex h-9 w-full min-w-9 items-center justify-center rounded-md text-sm text-neutral-400 transition-all hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:outline-none',
+						collapsed ? 'gap-0 ' : 'gap-3 px-3'
+					]}
+					aria-label={collapsed ? 'Déplier la barre latérale' : 'Replier la barre latérale'}
+					aria-expanded={!collapsed}
+					onclick={() => (collapsed = !collapsed)}
+				>
+					<Icon
+						icon="mdi:chevron-double-left"
+						class={['size-5 transition-all', collapsed ? 'rotate-180' : 'rotate-0']}
+					/>
+					<span
+						class={[
+							'text-nowrap transition-all',
+							collapsed ? 'w-0 opacity-0' : 'w-28 opacity-100'
+						]}
+					>
+						Réduire le menu
+					</span>
+				</button>
+			</div>
 		</div>
+	</aside>
 
-		<button
-			type="button"
-			class="gutter absolute -right-2.5 z-10 h-full w-5 cursor-ew-resize"
-			aria-label="Resize sidebar"
-			onmousedown={() => (dragging = true)}
-			onkeydown={(e) => {
-				if (e.key === 'ArrowLeft') {
-					panelWidth = Math.max(0, panelWidth - 10);
-					e.preventDefault();
-				} else if (e.key === 'ArrowRight') {
-					panelWidth += 10;
-					e.preventDefault();
-				}
-			}}
-		></button>
-	</div>
-
-	<!-- Main Content -->
-	<div class="grow bg-neutral-900 p-4 text-white">
+	<main class="min-w-0 grow rounded-md border border-neutral-800 bg-neutral-900 p-4 text-white">
 		{@render children()}
-	</div>
+	</main>
 </div>
 
-<style>
-	@import 'tailwindcss';
-
-	.sidebar {
-		/* @apply  duration-300 ease-in-out; */
-		transition: border-color 200ms ease-out;
+<style lang="postcss">
+	.gestion-col {
+		/* @apply mb-2 px-2 text-xs font-semibold tracking-wider text-neutral-500 uppercase transition-all;
+		m-0 px-0 w-0 h-0 opacity-0 */
+		margin-bottom: 0;
+		padding-left: 0;
+		padding-right: 0;
+		width: 0;
+		height: 0;
+		opacity: 0;
 	}
-	.sidebar.resizing {
-		@apply border-neutral-700;
-	}
-
-	.item {
-		@apply flex items-center bg-neutral-800/40 px-4 py-2 text-sm text-neutral-300;
-		&:hover {
-			@apply bg-neutral-800/50 text-neutral-200;
-		}
-		&.active {
-			@apply bg-neutral-800 text-neutral-50;
-		}
-	}
-
-	/* .gutter {
-		background: rgba(255, 255, 255, 0.1);
-	}
-	.gutter:hover {
-		background: rgba(255, 255, 255, 0.2);
-	} */
 </style>
