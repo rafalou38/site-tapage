@@ -81,9 +81,18 @@ export async function getUserByUid(uid: string): Promise<AuthenticatedUser | nul
 export async function getAllGroups(): Promise<string[]> {
 	const database = await getDatabase();
 	const users = database.collection<UserDocument>('users');
-	const groups: unknown[] = await users.distinct('groups');
+	const [userGroups, configuredGroups] = await Promise.all([
+		users.distinct('groups'),
+		database.collection<Document>('groups').distinct('_id')
+	]);
 
-	return groups.filter((group): group is string => typeof group === 'string').sort();
+	return [
+		...new Set(
+			[...userGroups, ...configuredGroups].filter(
+				(group): group is string => typeof group === 'string'
+			)
+		)
+	].sort();
 }
 
 export async function isUserAdmin(uid: string): Promise<boolean> {

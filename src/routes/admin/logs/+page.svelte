@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Icon from '@iconify/svelte';
 	import type { PageProps } from './$types';
+	import { getGroupStyle } from '#lib/group-style.ts';
 
 	let { data }: PageProps = $props();
 
@@ -23,8 +24,21 @@
 		}
 	}
 
-	function formatValue(value: unknown) {
+	function formatValue(value: unknown, field?: string) {
 		if (value === null || value === undefined) return '—';
+		if (field === 'priceCents' && typeof value === 'number') {
+			return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(
+				value / 100
+			);
+		}
+		if (field === 'variantPricesCents' && typeof value === 'object' && !Array.isArray(value)) {
+			return Object.entries(value)
+				.map(
+					([variant, cents]) =>
+						`${variant}: ${typeof cents === 'number' ? new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(cents / 100) : '—'}`
+				)
+				.join(', ');
+		}
 		if (typeof value === 'string') return value;
 		if (typeof value === 'number' || typeof value === 'boolean') return String(value);
 		if (Array.isArray(value)) return value.join(', ') || '—';
@@ -40,6 +54,8 @@
 			isVisible: 'Visibilité boutique',
 			visibleAt: 'Date de publication',
 			allowPreorder: 'Précommandes autorisées',
+			priceCents: 'Prix de base (€)',
+			variantPricesCents: 'Prix par variante (€)',
 			product: 'Fiche produit',
 			stock: 'Stock',
 			roles: 'Rôles',
@@ -121,7 +137,16 @@
 										>
 											{event.productName}
 										</a>
-										<p class="mt-1 text-xs text-neutral-500">{event.group}</p>
+										{#if event.group}
+											<p class="mt-1">
+												<span
+													class="inline-flex rounded-md border px-1.5 py-0.5 text-xs"
+													style={getGroupStyle(event.group, data.groupColors[event.group])}
+												>
+													{event.group}
+												</span>
+											</p>
+										{/if}
 										<code class="mt-1 block text-xs break-all text-neutral-600">
 											{event.productPath}
 										</code>
@@ -136,9 +161,9 @@
 											{#each Object.entries(event.changes) as [field, change] (field)}
 												<li>
 													<span class="font-medium text-neutral-200">{fieldLabel(field)}</span>:
-													<span class="text-red-300">{formatValue(change.before)}</span>
+													<span class="text-red-300">{formatValue(change.before, field)}</span>
 													<span class="px-1 text-neutral-600">→</span>
-													<span class="text-emerald-300">{formatValue(change.after)}</span>
+													<span class="text-emerald-300">{formatValue(change.after, field)}</span>
 												</li>
 											{/each}
 										</ul>

@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import {
 	getAllGroups,
+	getGroupProfiles,
 	getProductByPath,
 	getProductsForGroups,
 	getProductStocks,
@@ -36,17 +37,24 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const groups = access.isAdmin
 		? allGroups
 		: access.groups.filter((group) => allGroups.includes(group));
-	const products = await getProductsForGroups(access.isAdmin ? null : groups);
+	const [products, groupProfiles] = await Promise.all([
+		getProductsForGroups(access.isAdmin ? null : groups),
+		getGroupProfiles(groups)
+	]);
 	const stockDocuments = await getProductStocks(products.map((product) => product.path));
 	const stockByPath = new Map(stockDocuments.map((stock) => [stock.path, stock]));
+	const groupColors = Object.fromEntries(
+		groupProfiles.map((profile) => [profile.name, profile.color])
+	);
 
 	return {
 		groups,
+		groupColors,
 		products: products.map((product) => {
 			const savedStock = stockByPath.get(product.path);
 			const variants = product.variants.length > 0 ? product.variants : ['Unique'];
-			const savedQuantities = new Map(
-				(savedStock?.variants ?? []).map(({ name, quantity }) => [name, quantity])
+			const savedVariants = new Map(
+				(savedStock?.variants ?? []).map((variant) => [variant.name, variant])
 			);
 
 			return {
@@ -54,7 +62,9 @@ export const load: PageServerLoad = async ({ locals }) => {
 				variants,
 				stock: variants.map((name) => ({
 					name,
-					quantity: savedQuantities.get(name) ?? 0
+					quantity: savedVariants.get(name)?.quantity ?? 0,
+					ordered: savedVariants.get(name)?.ordered ?? 0,
+					preordered: savedVariants.get(name)?.preordered ?? 0
 				}))
 			};
 		})
@@ -86,7 +96,16 @@ export const actions: Actions = {
 		}
 		const productVariants = product.variants.length > 0 ? product.variants : ['Unique'];
 
-		const variants: { name: string; quantity: number }[] = [];
+		const [currentStock] = await getProductStocks([path]);
+		const currentByVariant = new Map(
+			(currentStock?.variants ?? []).map((variant) => [variant.name, variant])
+		);
+		const variants: {
+			name: string;
+			quantity: number;
+			ordered: number;
+			preordered: number;
+		}[] = [];
 		const seenVariants = new Set<string>();
 		for (let index = 0; index < rawVariants.length; index += 1) {
 			const name = rawVariants[index];
@@ -107,14 +126,19 @@ export const actions: Actions = {
 			}
 
 			seenVariants.add(name);
-			variants.push({ name, quantity });
+			const current = currentByVariant.get(name);
+			variants.push({
+				name,
+				quantity,
+				ordered: current?.ordered ?? 0,
+				preordered: current?.preordered ?? 0
+			});
 		}
 
 		if (seenVariants.size !== productVariants.length) {
 			return fail(400, { message: 'Une ou plusieurs variantes manquent dans les données.' });
 		}
 
-		const [currentStock] = await getProductStocks([path]);
 		const beforeByVariant = new Map(
 			(currentStock?.variants ?? []).map(({ name, quantity }) => [name, quantity])
 		);

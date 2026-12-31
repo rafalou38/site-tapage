@@ -3,6 +3,7 @@ import type { Actions, PageServerLoad } from './$types';
 import {
 	addManagedUserRole,
 	getAllGroups,
+	getGroupProfiles,
 	getUserByUid,
 	getUsersByRoles,
 	isUserAdmin,
@@ -29,8 +30,10 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const admin = await requireAdmin(locals.user);
 
 	const [users, groups] = await Promise.all([getUsersByRoles([...managedRoles]), getAllGroups()]);
+	const profiles = await getGroupProfiles(groups);
+	const groupColors = Object.fromEntries(profiles.map((profile) => [profile.name, profile.color]));
 
-	return { users, groups, currentAdminUid: admin.uid };
+	return { users, groups, groupColors, currentAdminUid: admin.uid };
 };
 
 export const actions: Actions = {

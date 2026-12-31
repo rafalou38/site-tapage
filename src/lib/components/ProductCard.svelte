@@ -7,12 +7,20 @@
 	interface Props {
 		product: Product;
 		groups: string[];
+		groupColors?: Record<string, string | null>;
 	}
 
-	let { product, groups }: Props = $props();
+	let { product, groups, groupColors = {} }: Props = $props();
 	let editing = $state(false);
 	const scheduled = $derived(
 		product.isVisible && product.visibleAt !== null && product.visibleAt.getTime() > Date.now()
+	);
+	const basePrice = $derived(
+		product.priceCents === null
+			? 'Prix à renseigner'
+			: new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(
+					product.priceCents / 100
+				)
 	);
 </script>
 
@@ -33,7 +41,7 @@
 					<div class="mb-1 flex flex-wrap items-center gap-2">
 						<span
 							class="inline-flex rounded-md border px-2 py-0.5 text-xs font-medium"
-							style={getGroupStyle(product.group)}
+							style={getGroupStyle(product.group, groupColors[product.group])}
 						>
 							{product.group}
 						</span>
@@ -59,6 +67,7 @@
 						<code class="text-xs break-all text-neutral-500">{product.path}</code>
 					</div>
 					<h2 class="text-lg font-semibold text-neutral-100">{product.name}</h2>
+					<p class="mt-1 text-sm font-medium text-neutral-300">{basePrice}</p>
 				</div>
 				<button
 					type="button"
@@ -80,7 +89,11 @@
 					<span
 						class="rounded-md border border-neutral-700 bg-neutral-800 px-2 py-1 text-xs text-neutral-300"
 					>
-						{variant}
+						{variant}{#if product.variantPricesCents[variant] !== undefined}
+							· {new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(
+								product.variantPricesCents[variant] / 100
+							)}
+						{/if}
 					</span>
 				{:else}
 					<span class="text-xs text-neutral-500">Aucune taille ou variante renseignée</span>
@@ -97,7 +110,7 @@
 
 	{#if editing}
 		<div class="border-t border-neutral-800 bg-neutral-950/40 p-4">
-			<ProductEditor {groups} {product} />
+			<ProductEditor {groups} {groupColors} {product} />
 			<form method="POST" action="?/deleteProduct" class="mt-4 flex justify-end">
 				<input type="hidden" name="path" value={product.path} />
 				<button

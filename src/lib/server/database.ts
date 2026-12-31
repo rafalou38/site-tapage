@@ -22,4 +22,15 @@ export { deleteProductStock, getProductStocks, saveProductStock } from './databa
 
 export { getAuditEvents, recordAuditEvent } from './database/audit';
 
-export { getVisibleProducts } from './database/products';
+export { createGroup, getGroupProfiles, saveGroupProfile } from './database/groups';
+
+export {
+	getShopOrders,
+	getShopOrdersForUser,
+	getShopOrderVariants,
+	hasShopOrdersForProduct
+} from './database/orders';
+
+export { createShopOrder } from './database/orders';
+
+export { getVisibleProductByPath, getVisibleProducts } from './database/products';

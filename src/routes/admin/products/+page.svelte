@@ -67,7 +67,7 @@
 
 			{#if showCreateForm}
 				<div class="border-t border-neutral-800 p-4">
-					<ProductEditor groups={data.groups} />
+					<ProductEditor groups={data.groups} groupColors={data.groupColors} />
 				</div>
 			{/if}
 		</section>
@@ -100,11 +100,9 @@
 				type="button"
 				class={[
 					'rounded-md border px-3 py-1.5 text-sm transition-opacity',
-					selectedGroup === group
-						? 'opacity-100'
-						: 'opacity-60 hover:opacity-80'
+					selectedGroup === group ? 'opacity-100' : 'opacity-60 hover:opacity-80'
 				]}
-				style={getGroupStyle(group)}
+				style={getGroupStyle(group, data.groupColors[group])}
 				aria-pressed={selectedGroup === group}
 				onclick={() => (selectedGroup = selectedGroup === group ? '' : group)}
 			>
@@ -116,7 +114,7 @@
 	{#if visibleProducts.length > 0}
 		<div class="space-y-3">
 			{#each visibleProducts as product (product.path)}
-				<ProductCard {product} groups={data.groups} />
+				<ProductCard {product} groups={data.groups} groupColors={data.groupColors} />
 			{/each}
 		</div>
 	{:else}

@@ -272,7 +272,7 @@
 											{#each user.groups as group (group)}
 												<span
 													class="inline-flex rounded-md border px-2 py-1 text-xs font-medium"
-													style={getGroupStyle(group)}
+													style={getGroupStyle(group, data.groupColors[group])}
 												>
 													{group}
 												</span>
@@ -340,7 +340,7 @@
 													{#each data.groups as group (group)}
 														<label
 															class="inline-flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm"
-															style={getGroupStyle(group)}
+															style={getGroupStyle(group, data.groupColors[group])}
 														>
 															<input
 																type="checkbox"

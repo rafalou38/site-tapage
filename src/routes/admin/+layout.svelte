@@ -15,6 +15,7 @@
 			| '/admin/stocks'
 			| '/admin/orders'
 			| '/admin/users'
+			| '/admin/groups'
 			| '/admin/sell'
 			| '/admin/logs'
 	) {
@@ -27,6 +28,7 @@
 			| '/admin/stocks'
 			| '/admin/orders'
 			| '/admin/users'
+			| '/admin/groups'
 			| '/admin/sell'
 			| '/admin/logs'
 	) {
@@ -193,6 +195,24 @@
 						aria-hidden={collapsed}
 					>
 						Utilisateurs
+					</span>
+				</a>
+				<a
+					class={navClass('/admin/groups')}
+					href={resolve('/admin/groups')}
+					aria-current={isActive('/admin/groups') ? 'page' : undefined}
+					aria-label="Groupes"
+					title={collapsed ? 'Groupes' : undefined}
+				>
+					<Icon icon="mdi:account-group-outline" class={`size-5 shrink-0 transition-transform`} />
+					<span
+						class={[
+							'grow overflow-hidden text-nowrap transition-all',
+							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
+						]}
+						aria-hidden={collapsed}
+					>
+						Groupes
 					</span>
 				</a>
 				<a

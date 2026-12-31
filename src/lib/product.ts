@@ -5,6 +5,8 @@ export interface Product {
 	name: string;
 	description: string;
 	variants: string[];
+	priceCents: number | null;
+	variantPricesCents: Record<string, number>;
 	images: string[];
 	isVisible: boolean;
 	visibleAt: Date | null;
@@ -20,6 +22,8 @@ export interface ProductCreateInput {
 	name: string;
 	description: string;
 	variants: string[];
+	priceCents: number;
+	variantPricesCents: Record<string, number>;
 	images: string[];
 	path: string;
 	isVisible: boolean;
@@ -30,6 +34,8 @@ export interface ProductCreateInput {
 export interface ProductStockVariant {
 	name: string;
 	quantity: number;
+	ordered?: number;
+	preordered?: number;
 }
 
 export interface ProductStock {
@@ -37,6 +43,28 @@ export interface ProductStock {
 	group: string;
 	variants: ProductStockVariant[];
 	updatedAt: Date;
+}
+
+export interface GroupProfile {
+	name: string;
+	logo: string | null;
+	color: string | null;
+}
+
+export interface ShopOrder {
+	id: string;
+	productPath: string;
+	productName: string;
+	group: string;
+	variant: string;
+	quantity: number;
+	unitPriceCents?: number;
+	totalPriceCents?: number;
+	type: 'order' | 'preorder';
+	userUid: string;
+	userName: string;
+	userEmail: string;
+	createdAt: Date;
 }
 
 export interface AuditEvent {

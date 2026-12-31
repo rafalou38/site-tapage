@@ -5,10 +5,11 @@
 
 	interface Props {
 		groups: string[];
+		groupColors?: Record<string, string | null>;
 		product?: Product;
 	}
 
-	let { groups, product }: Props = $props();
+	let { groups, groupColors = {}, product }: Props = $props();
 	let selectedGroup = $state(untrack(() => product?.group ?? groups[0] ?? ''));
 	let folders = $state(
 		untrack(() => (product ? product.path.split('/').slice(1, -1).join('/') : ''))
@@ -16,6 +17,24 @@
 	let productId = $state(untrack(() => product?.path.split('/').at(-1) ?? ''));
 	let imageUrls = $state(untrack(() => product?.images.join('\n') ?? ''));
 	let visibleAtIso = $state(untrack(() => product?.visibleAt?.toISOString() ?? ''));
+	let variantNamesText = $state(untrack(() => product?.variants.join('\n') ?? ''));
+	let basePrice = $state(
+		untrack(() =>
+			product?.priceCents === null || product?.priceCents === undefined
+				? ''
+				: (product.priceCents / 100).toFixed(2)
+		)
+	);
+	let variantPriceOverrides = $state(
+		untrack(() =>
+			Object.fromEntries(
+				Object.entries(product?.variantPricesCents ?? {}).map(([variant, cents]) => [
+					variant,
+					(cents / 100).toFixed(2)
+				])
+			)
+		)
+	);
 
 	function toLocalDateTime(date: Date | null | undefined) {
 		if (!date) return '';
@@ -43,6 +62,17 @@
 			)
 			.slice(0, 4)
 	);
+	const variantNames = $derived.by(() => {
+		const names = [
+			...new Set(
+				variantNamesText
+					.split('\n')
+					.map((variant) => variant.trim())
+					.filter(Boolean)
+			)
+		];
+		return names.length > 0 ? names : ['Unique'];
+	});
 </script>
 
 <form method="POST" action="?/saveProduct" class="space-y-5">
@@ -61,7 +91,7 @@
 				{#each groups as group (group)}
 					<label
 						class="inline-flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors"
-						style={getGroupStyle(group)}
+						style={getGroupStyle(group, groupColors[group])}
 					>
 						<input
 							type="radio"
@@ -128,18 +158,62 @@
 			Tailles / variantes disponibles
 			<textarea
 				name="variants"
+				bind:value={variantNamesText}
 				rows="3"
 				maxlength="2000"
 				placeholder="S&#10;M&#10;L&#10;XL"
 				class="mt-1 block w-full resize-y border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:border-indigo-400 focus:outline-none"
-				>{product?.variants.join('\n') ?? ''}</textarea
-			>
+			></textarea>
 			<span class="mt-1 block text-xs text-neutral-500">Une taille ou variante par ligne.</span>
 			<span class="mt-1 block text-xs text-neutral-500">
 				Sans variantes renseignées, le produit utilise la variante « Unique ».
 			</span>
 		</label>
 	</div>
+
+	<section class="space-y-3 rounded-md border border-neutral-800 bg-neutral-950/40 p-3">
+		<div>
+			<h2 class="text-sm font-medium text-neutral-200">Prix</h2>
+			<p class="mt-1 text-xs text-neutral-500">
+				Le prix de base s’applique à toutes les variantes. Laissez un prix de variante vide pour
+				garder le prix de base.
+			</p>
+		</div>
+		<label class="block max-w-xs text-sm text-neutral-300">
+			Prix de base (€)
+			<input
+				type="number"
+				name="basePrice"
+				bind:value={basePrice}
+				min="0"
+				max="1000000"
+				step="0.01"
+				required
+				placeholder="0,00"
+				class="mt-1 block w-full border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 focus:border-indigo-400 focus:outline-none"
+			/>
+		</label>
+		{#if variantNames.length > 0}
+			<div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+				{#each variantNames as variant (variant)}
+					<label class="block text-sm text-neutral-300">
+						<input type="hidden" name="priceVariantName" value={variant} />
+						Prix {variant} (€) <span class="text-neutral-500">(facultatif)</span>
+						<input
+							type="number"
+							name="variantPrice"
+							bind:value={variantPriceOverrides[variant]}
+							min="0"
+							max="1000000"
+							step="0.01"
+							placeholder={`Comme le prix de base`}
+							class="mt-1 block w-full border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:border-indigo-400 focus:outline-none"
+						/>
+					</label>
+				{/each}
+			</div>
+		{/if}
+	</section>
 
 	<div class="grid gap-4 rounded-md border border-neutral-800 bg-neutral-950/40 p-3 sm:grid-cols-2">
 		<label class="flex items-start gap-3 text-sm text-neutral-200">

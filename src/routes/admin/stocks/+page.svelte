@@ -19,6 +19,18 @@
 	function getQuantity(product: (typeof data.products)[number], variant: string) {
 		return product.stock.find((item) => item.name === variant)?.quantity ?? 0;
 	}
+
+	function getOrdered(product: (typeof data.products)[number], variant: string) {
+		return product.stock.find((item) => item.name === variant)?.ordered ?? 0;
+	}
+
+	function getPreordered(product: (typeof data.products)[number], variant: string) {
+		return product.stock.find((item) => item.name === variant)?.preordered ?? 0;
+	}
+
+	function getAvailable(product: (typeof data.products)[number], variant: string) {
+		return Math.max(0, getQuantity(product, variant) - getOrdered(product, variant));
+	}
 </script>
 
 <section class="mx-auto max-w-6xl">
@@ -59,7 +71,7 @@
 						<div class="flex items-center gap-3">
 							<span
 								class="inline-flex rounded-md border px-2.5 py-1 text-sm font-medium"
-								style={getGroupStyle(section.group)}
+								style={getGroupStyle(section.group, data.groupColors[section.group])}
 							>
 								{section.group}
 							</span>
@@ -119,17 +131,26 @@
 															>
 																<span class="text-xs font-medium text-neutral-400">{variant}</span>
 																<span class="font-semibold text-emerald-300">
-																	{getQuantity(product, variant)}
+																	{getAvailable(product, variant)}
 																</span>
 																<span
-																	class="text-neutral-500"
-																	class:opacity-40={getQuantity(product, variant) === 0}
+																	class={[
+																		'text-neutral-500',
+																		getQuantity(product, variant) === 0 ? 'opacity-40' : ''
+																	]}
 																>
 																	(<span class="text-sky-300">{getQuantity(product, variant)}</span>
 																	<span aria-label="moins">−</span>
-																	<span class="text-amber-300">0</span>)
+																	<span class="text-amber-300">
+																		{getOrdered(product, variant)}
+																	</span>)
 																</span>
 															</span>
+															{#if getPreordered(product, variant) > 0}
+																<span class="text-xs text-amber-300/80">
+																	+{getPreordered(product, variant)} préco.
+																</span>
+															{/if}
 														{/each}
 														<span
 															class="text-xs text-neutral-500 transition-colors group-open:text-indigo-300"
@@ -162,6 +183,10 @@
 																			aria-label={`Stock réel ${variant} — ${product.name}`}
 																			class="w-full rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 focus:border-indigo-400 focus:outline-none"
 																		/>
+																		<span class="mt-1 block text-[11px] text-neutral-500">
+																			{getOrdered(product, variant)} commandé ·
+																			{getPreordered(product, variant)} précommandé
+																		</span>
 																	</label>
 																{/each}
 															</div>

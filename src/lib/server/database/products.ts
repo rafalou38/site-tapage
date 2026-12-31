@@ -17,6 +17,8 @@ export async function getProductsForGroups(groups: string[] | null): Promise<Pro
 	return documents.map(({ _id, ...product }) => ({
 		...product,
 		path: _id,
+		priceCents: product.priceCents ?? null,
+		variantPricesCents: product.variantPricesCents ?? {},
 		isVisible: product.isVisible ?? false,
 		visibleAt: product.visibleAt ?? null,
 		allowPreorder: product.allowPreorder ?? false
@@ -37,6 +39,8 @@ export async function getVisibleProducts(now = new Date()): Promise<Product[]> {
 	return documents.map(({ _id, ...product }) => ({
 		...product,
 		path: _id,
+		priceCents: product.priceCents ?? null,
+		variantPricesCents: product.variantPricesCents ?? {},
 		isVisible: true,
 		visibleAt: product.visibleAt ?? null,
 		allowPreorder: product.allowPreorder ?? false
@@ -53,7 +57,34 @@ export async function getProductByPath(path: string): Promise<Product | null> {
 	return {
 		...product,
 		path: _id,
+		priceCents: product.priceCents ?? null,
+		variantPricesCents: product.variantPricesCents ?? {},
 		isVisible: product.isVisible ?? false,
+		visibleAt: product.visibleAt ?? null,
+		allowPreorder: product.allowPreorder ?? false
+	};
+}
+
+export async function getVisibleProductByPath(path: string): Promise<Product | null> {
+	const database = await getDatabase();
+	const document = await database.collection<ProductDocument>('products').findOne({
+		_id: path,
+		isVisible: true,
+		$or: [
+			{ visibleAt: null },
+			{ visibleAt: { $exists: false } },
+			{ visibleAt: { $lte: new Date() } }
+		]
+	});
+	if (!document) return null;
+
+	const { _id, ...product } = document;
+	return {
+		...product,
+		path: _id,
+		priceCents: product.priceCents ?? null,
+		variantPricesCents: product.variantPricesCents ?? {},
+		isVisible: true,
 		visibleAt: product.visibleAt ?? null,
 		allowPreorder: product.allowPreorder ?? false
 	};
@@ -74,6 +105,8 @@ export async function insertProduct(
 			name: product.name,
 			description: product.description,
 			variants: product.variants,
+			priceCents: product.priceCents,
+			variantPricesCents: product.variantPricesCents,
 			images: product.images,
 			isVisible: product.isVisible,
 			visibleAt: product.visibleAt,
@@ -94,7 +127,15 @@ export async function updateProduct(
 	path: string,
 	product: Pick<
 		ProductCreateInput,
-		'name' | 'description' | 'variants' | 'images' | 'isVisible' | 'visibleAt' | 'allowPreorder'
+		| 'name'
+		| 'description'
+		| 'variants'
+		| 'images'
+		| 'isVisible'
+		| 'visibleAt'
+		| 'allowPreorder'
+		| 'priceCents'
+		| 'variantPricesCents'
 	>
 ): Promise<boolean> {
 	const database = await getDatabase();
@@ -105,6 +146,8 @@ export async function updateProduct(
 				name: product.name,
 				description: product.description,
 				variants: product.variants,
+				priceCents: product.priceCents,
+				variantPricesCents: product.variantPricesCents,
 				images: product.images,
 				isVisible: product.isVisible,
 				visibleAt: product.visibleAt,

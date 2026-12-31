@@ -5,10 +5,13 @@ import {
 	deleteProduct,
 	deleteProductStock,
 	getAllGroups,
+	getGroupProfiles,
 	getProductByPath,
 	getProductsForGroups,
+	getShopOrderVariants,
 	getProductStocks,
 	getUserAccess,
+	hasShopOrdersForProduct,
 	insertProduct,
 	recordAuditEvent,
 	updateProduct
@@ -39,12 +42,22 @@ function canAccessGroup(access: ProductAccess, group: string) {
 	return access.isAdmin || access.groups.includes(group);
 }
 
+function parsePriceCents(value: string) {
+	const normalized = value.trim().replace(',', '.');
+	if (!/^\d+(?:\.\d{1,2})?$/.test(normalized)) return null;
+	const cents = Math.round(Number(normalized) * 100);
+	return Number.isSafeInteger(cents) && cents <= 100_000_000 ? cents : null;
+}
+
 function readProductFields(formData: FormData) {
 	const name = formData.get('name');
 	const description = formData.get('description');
 	const rawVariants = formData.get('variants');
+	const rawBasePrice = formData.get('basePrice');
 	const rawImages = formData.get('images');
 	const rawVisibleAt = formData.get('visibleAt');
+	const priceVariantNames = formData.getAll('priceVariantName');
+	const rawVariantPrices = formData.getAll('variantPrice');
 	const isVisible = formData.get('isVisible') === 'on';
 	const allowPreorder = formData.get('allowPreorder') === 'on';
 
@@ -52,13 +65,20 @@ function readProductFields(formData: FormData) {
 		typeof name !== 'string' ||
 		typeof description !== 'string' ||
 		typeof rawVariants !== 'string' ||
+		typeof rawBasePrice !== 'string' ||
 		typeof rawImages !== 'string' ||
 		typeof rawVisibleAt !== 'string' ||
+		priceVariantNames.length !== rawVariantPrices.length ||
+		priceVariantNames.some((variant) => typeof variant !== 'string') ||
+		rawVariantPrices.some((price) => typeof price !== 'string') ||
 		rawVariants.length > 4000 ||
-		rawImages.length > 40000
+		rawImages.length > 40000 ||
+		rawBasePrice.length > 20
 	) {
 		return null;
 	}
+	const priceCents = parsePriceCents(rawBasePrice);
+	if (priceCents === null) return null;
 
 	let variants = [
 		...new Set(
@@ -69,6 +89,20 @@ function readProductFields(formData: FormData) {
 		)
 	];
 	if (variants.length === 0) variants = ['Unique'];
+	const variantPricesCents: Record<string, number> = {};
+	const seenPriceVariants = new Set<string>();
+	for (let index = 0; index < priceVariantNames.length; index += 1) {
+		const variant = priceVariantNames[index];
+		const rawPrice = rawVariantPrices[index];
+		if (typeof variant !== 'string' || typeof rawPrice !== 'string') return null;
+		if (seenPriceVariants.has(variant) || !variants.includes(variant)) return null;
+		seenPriceVariants.add(variant);
+		if (rawPrice.trim() === '') continue;
+		const override = parsePriceCents(rawPrice);
+		if (override === null) return null;
+		variantPricesCents[variant] = override;
+	}
+	if (seenPriceVariants.size !== variants.length) return null;
 	const images = [
 		...new Set(
 			rawImages
@@ -104,6 +138,8 @@ function readProductFields(formData: FormData) {
 		name: name.trim(),
 		description: description.trim(),
 		variants,
+		priceCents,
+		variantPricesCents,
 		images,
 		isVisible,
 		visibleAt,
@@ -115,9 +151,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 	const access = await requireProductAccess(locals.user?.uid);
 	const allGroups = await getAllGroups();
 	const groups = getAllowedGroups(access, allGroups);
-	const products = await getProductsForGroups(access.isAdmin ? null : groups);
+	const [products, groupProfiles] = await Promise.all([
+		getProductsForGroups(access.isAdmin ? null : groups),
+		getGroupProfiles(groups)
+	]);
+	const groupColors = Object.fromEntries(
+		groupProfiles.map((profile) => [profile.name, profile.color])
+	);
 
-	return { groups, products };
+	return { groups, groupColors, products };
 };
 
 export const actions: Actions = {
@@ -127,7 +169,8 @@ export const actions: Actions = {
 		const fields = readProductFields(formData);
 		if (!fields) {
 			return fail(400, {
-				message: 'Vérifiez le nom, les variantes et les URLs des images (HTTP ou HTTPS).'
+				message:
+					'Vérifiez le nom, les prix en euros, les variantes et les URLs des images (HTTP ou HTTPS).'
 			});
 		}
 
@@ -138,12 +181,20 @@ export const actions: Actions = {
 			if (!canAccessGroup(access, existing.group)) {
 				error(403, 'Vous ne pouvez pas modifier ce produit.');
 			}
+			const orderedVariants = await getShopOrderVariants(path);
+			if (orderedVariants.some((variant) => !fields.variants.includes(variant))) {
+				return fail(409, {
+					message: 'Une taille possède déjà une réservation et ne peut pas être retirée.'
+				});
+			}
 
 			const changes: Record<string, { before: unknown; after: unknown }> = {};
 			for (const field of [
 				'name',
 				'description',
 				'variants',
+				'priceCents',
+				'variantPricesCents',
 				'images',
 				'isVisible',
 				'visibleAt',
@@ -222,6 +273,8 @@ export const actions: Actions = {
 					after: {
 						name: fields.name,
 						variants: fields.variants,
+						priceCents: fields.priceCents,
+						variantPricesCents: fields.variantPricesCents,
 						isVisible: fields.isVisible,
 						visibleAt: fields.visibleAt,
 						allowPreorder: fields.allowPreorder
@@ -244,6 +297,11 @@ export const actions: Actions = {
 		if (!product) return fail(404, { message: 'Ce produit n’existe plus.' });
 		if (!canAccessGroup(access, product.group)) {
 			error(403, 'Vous ne pouvez pas supprimer ce produit.');
+		}
+		if (await hasShopOrdersForProduct(path)) {
+			return fail(409, {
+				message: 'Cet article a des réservations ; masquez-le plutôt que de le supprimer.'
+			});
 		}
 
 		const [stock] = await getProductStocks([path]);

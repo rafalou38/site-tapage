@@ -1,6 +1,11 @@
 import { error } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
-import { getAllGroups, getAuditEvents, getUserAccess } from '#lib/server/database.ts';
+import {
+	getAllGroups,
+	getAuditEvents,
+	getGroupProfiles,
+	getUserAccess
+} from '#lib/server/database.ts';
 
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const uid = locals.user?.uid;
@@ -14,11 +19,17 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 	const groups = user.roles.includes('admin')
 		? null
 		: user.groups.filter((group) => allGroups.includes(group));
+	const visibleGroups = groups ?? allGroups;
 	const productPath = url.searchParams.get('product')?.trim() || undefined;
 	if (productPath && productPath.length > 500) error(400, 'Chemin de produit invalide.');
 
+	const [events, profiles] = await Promise.all([
+		getAuditEvents(groups, productPath),
+		getGroupProfiles(visibleGroups)
+	]);
 	return {
-		events: await getAuditEvents(groups, productPath),
+		events,
+		groupColors: Object.fromEntries(profiles.map((profile) => [profile.name, profile.color])),
 		productPath
 	};
 };
