@@ -49,7 +49,6 @@
 				{user.firstName}
 			</a>
 		{:else}
-			<!-- <a href="/login">Se connecter</a> -->
 			<a
 				href={resolve('/login')}
 				class="flex cursor-pointer items-center rounded bg-green-700 px-4 py-2 font-bold text-white transition-all hover:bg-green-800 active:bg-green-800"
