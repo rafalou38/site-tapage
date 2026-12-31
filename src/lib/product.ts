@@ -1,3 +1,4 @@
+// Product as returned by the database: MongoDB's _id is exposed as path.
 export interface Product {
 	path: string;
 	group: string;
@@ -10,7 +11,8 @@ export interface Product {
 	createdBy: string;
 }
 
-export interface ProductInput {
+// Fields provided when creating a product; timestamps and creator are set server-side.
+export interface ProductCreateInput {
 	group: string;
 	name: string;
 	description: string;
