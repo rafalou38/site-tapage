@@ -1,6 +1,7 @@
 export {
 	addManagedUserRole,
 	getAllGroups,
+	getUserByUid,
 	getUserAccess,
 	getUsersByRoles,
 	isUserAdmin,
@@ -16,3 +17,9 @@ export {
 	insertProduct,
 	updateProduct
 } from './database/products';
+
+export { deleteProductStock, getProductStocks, saveProductStock } from './database/stocks';
+
+export { getAuditEvents, recordAuditEvent } from './database/audit';
+
+export { getVisibleProducts } from './database/products';

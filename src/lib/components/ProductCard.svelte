@@ -11,6 +11,9 @@
 
 	let { product, groups }: Props = $props();
 	let editing = $state(false);
+	const scheduled = $derived(
+		product.isVisible && product.visibleAt !== null && product.visibleAt.getTime() > Date.now()
+	);
 </script>
 
 <article class="overflow-hidden rounded-md border border-neutral-800 bg-neutral-900">
@@ -34,6 +37,25 @@
 						>
 							{product.group}
 						</span>
+						<span
+							class={[
+								'inline-flex rounded-md border px-2 py-0.5 text-xs',
+								product.isVisible
+									? scheduled
+										? 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+										: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+									: 'border-neutral-700 bg-neutral-800 text-neutral-400'
+							]}
+						>
+							{scheduled ? 'Publication programmée' : product.isVisible ? 'Visible' : 'Masqué'}
+						</span>
+						{#if product.allowPreorder}
+							<span
+								class="inline-flex rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-200"
+							>
+								Précommandes autorisées
+							</span>
+						{/if}
 						<code class="text-xs break-all text-neutral-500">{product.path}</code>
 					</div>
 					<h2 class="text-lg font-semibold text-neutral-100">{product.name}</h2>

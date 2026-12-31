@@ -14,7 +14,33 @@ export async function getProductsForGroups(groups: string[] | null): Promise<Pro
 	const filter = groups === null ? {} : { group: { $in: groups } };
 	const documents = await products.find(filter).sort({ updatedAt: -1 }).toArray();
 
-	return documents.map(({ _id, ...product }) => ({ ...product, path: _id }));
+	return documents.map(({ _id, ...product }) => ({
+		...product,
+		path: _id,
+		isVisible: product.isVisible ?? false,
+		visibleAt: product.visibleAt ?? null,
+		allowPreorder: product.allowPreorder ?? false
+	}));
+}
+
+export async function getVisibleProducts(now = new Date()): Promise<Product[]> {
+	const database = await getDatabase();
+	const documents = await database
+		.collection<ProductDocument>('products')
+		.find({
+			isVisible: true,
+			$or: [{ visibleAt: null }, { visibleAt: { $exists: false } }, { visibleAt: { $lte: now } }]
+		})
+		.sort({ updatedAt: -1 })
+		.toArray();
+
+	return documents.map(({ _id, ...product }) => ({
+		...product,
+		path: _id,
+		isVisible: true,
+		visibleAt: product.visibleAt ?? null,
+		allowPreorder: product.allowPreorder ?? false
+	}));
 }
 
 // Product paths are stored as MongoDB document IDs.
@@ -24,7 +50,13 @@ export async function getProductByPath(path: string): Promise<Product | null> {
 	if (!document) return null;
 
 	const { _id, ...product } = document;
-	return { ...product, path: _id };
+	return {
+		...product,
+		path: _id,
+		isVisible: product.isVisible ?? false,
+		visibleAt: product.visibleAt ?? null,
+		allowPreorder: product.allowPreorder ?? false
+	};
 }
 
 // Returns false only when the path already exists.
@@ -43,6 +75,9 @@ export async function insertProduct(
 			description: product.description,
 			variants: product.variants,
 			images: product.images,
+			isVisible: product.isVisible,
+			visibleAt: product.visibleAt,
+			allowPreorder: product.allowPreorder,
 			createdAt: now,
 			updatedAt: now,
 			createdBy
@@ -57,7 +92,10 @@ export async function insertProduct(
 // Updates product details without changing its group or path.
 export async function updateProduct(
 	path: string,
-	product: Pick<ProductCreateInput, 'name' | 'description' | 'variants' | 'images'>
+	product: Pick<
+		ProductCreateInput,
+		'name' | 'description' | 'variants' | 'images' | 'isVisible' | 'visibleAt' | 'allowPreorder'
+	>
 ): Promise<boolean> {
 	const database = await getDatabase();
 	const result = await database.collection<ProductDocument>('products').updateOne(
@@ -68,6 +106,9 @@ export async function updateProduct(
 				description: product.description,
 				variants: product.variants,
 				images: product.images,
+				isVisible: product.isVisible,
+				visibleAt: product.visibleAt,
+				allowPreorder: product.allowPreorder,
 				updatedAt: new Date()
 			}
 		}

@@ -3,11 +3,14 @@ import type { Actions, PageServerLoad } from './$types';
 import { toPathSegment } from '#lib/group-style.ts';
 import {
 	deleteProduct,
+	deleteProductStock,
 	getAllGroups,
 	getProductByPath,
 	getProductsForGroups,
+	getProductStocks,
 	getUserAccess,
 	insertProduct,
+	recordAuditEvent,
 	updateProduct
 } from '#lib/server/database.ts';
 
@@ -41,19 +44,23 @@ function readProductFields(formData: FormData) {
 	const description = formData.get('description');
 	const rawVariants = formData.get('variants');
 	const rawImages = formData.get('images');
+	const rawVisibleAt = formData.get('visibleAt');
+	const isVisible = formData.get('isVisible') === 'on';
+	const allowPreorder = formData.get('allowPreorder') === 'on';
 
 	if (
 		typeof name !== 'string' ||
 		typeof description !== 'string' ||
 		typeof rawVariants !== 'string' ||
 		typeof rawImages !== 'string' ||
+		typeof rawVisibleAt !== 'string' ||
 		rawVariants.length > 4000 ||
 		rawImages.length > 40000
 	) {
 		return null;
 	}
 
-	const variants = [
+	let variants = [
 		...new Set(
 			rawVariants
 				.split('\n')
@@ -61,6 +68,7 @@ function readProductFields(formData: FormData) {
 				.filter(Boolean)
 		)
 	];
+	if (variants.length === 0) variants = ['Unique'];
 	const images = [
 		...new Set(
 			rawImages
@@ -69,6 +77,7 @@ function readProductFields(formData: FormData) {
 				.filter(Boolean)
 		)
 	];
+	const visibleAt = rawVisibleAt ? new Date(rawVisibleAt) : null;
 	if (
 		!name.trim() ||
 		name.trim().length > 120 ||
@@ -76,6 +85,7 @@ function readProductFields(formData: FormData) {
 		variants.length > 50 ||
 		variants.some((variant) => variant.length > 80) ||
 		images.length > 20 ||
+		(visibleAt !== null && Number.isNaN(visibleAt.getTime())) ||
 		images.some((image) => {
 			if (image.length > 2048) return true;
 			if (image.startsWith('/') && !image.startsWith('//')) return false;
@@ -90,7 +100,15 @@ function readProductFields(formData: FormData) {
 		return null;
 	}
 
-	return { name: name.trim(), description: description.trim(), variants, images };
+	return {
+		name: name.trim(),
+		description: description.trim(),
+		variants,
+		images,
+		isVisible,
+		visibleAt,
+		allowPreorder
+	};
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
@@ -121,8 +139,35 @@ export const actions: Actions = {
 				error(403, 'Vous ne pouvez pas modifier ce produit.');
 			}
 
+			const changes: Record<string, { before: unknown; after: unknown }> = {};
+			for (const field of [
+				'name',
+				'description',
+				'variants',
+				'images',
+				'isVisible',
+				'visibleAt',
+				'allowPreorder'
+			] as const) {
+				const before =
+					existing[field] ?? (field === 'isVisible' || field === 'allowPreorder' ? false : null);
+				const after = fields[field];
+				if (JSON.stringify(before) !== JSON.stringify(after)) changes[field] = { before, after };
+			}
+
 			const saved = await updateProduct(path, fields);
 			if (!saved) return fail(404, { message: 'Ce produit n’existe plus.' });
+			if (Object.keys(changes).length > 0) {
+				await recordAuditEvent({
+					event: 'product.updated',
+					productPath: path,
+					productName: fields.name,
+					group: existing.group,
+					actorUid: access.uid,
+					actorName: `${locals.user?.firstName ?? ''} ${locals.user?.lastName ?? ''}`.trim(),
+					changes
+				});
+			}
 			redirect(303, '/admin/products');
 		}
 
@@ -164,6 +209,26 @@ export const actions: Actions = {
 			return fail(409, { message: 'Un produit utilise déjà ce chemin.' });
 		}
 
+		await recordAuditEvent({
+			event: 'product.created',
+			productPath,
+			productName: fields.name,
+			group,
+			actorUid: access.uid,
+			actorName: `${locals.user?.firstName ?? ''} ${locals.user?.lastName ?? ''}`.trim(),
+			changes: {
+				product: {
+					before: null,
+					after: {
+						name: fields.name,
+						variants: fields.variants,
+						isVisible: fields.isVisible,
+						visibleAt: fields.visibleAt,
+						allowPreorder: fields.allowPreorder
+					}
+				}
+			}
+		});
 		redirect(303, '/admin/products');
 	},
 
@@ -181,7 +246,21 @@ export const actions: Actions = {
 			error(403, 'Vous ne pouvez pas supprimer ce produit.');
 		}
 
+		const [stock] = await getProductStocks([path]);
 		if (!(await deleteProduct(path))) return fail(404, { message: 'Ce produit n’existe plus.' });
+		await deleteProductStock(path);
+		await recordAuditEvent({
+			event: 'product.deleted',
+			productPath: product.path,
+			productName: product.name,
+			group: product.group,
+			actorUid: access.uid,
+			actorName: `${locals.user?.firstName ?? ''} ${locals.user?.lastName ?? ''}`.trim(),
+			changes: {
+				product: { before: product, after: null },
+				stock: { before: stock?.variants ?? [], after: null }
+			}
+		});
 		redirect(303, '/admin/products');
 	}
 };

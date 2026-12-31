@@ -62,6 +62,21 @@ export async function getUsersByRoles(roles: string[]): Promise<AuthenticatedUse
 	}));
 }
 
+export async function getUserByUid(uid: string): Promise<AuthenticatedUser | null> {
+	const database = await getDatabase();
+	const user = await database.collection<UserDocument>('users').findOne({ _id: uid });
+	if (!user) return null;
+
+	return {
+		uid: user.uid,
+		firstName: user.firstName,
+		lastName: user.lastName,
+		email: user.email,
+		roles: user.roles ?? [],
+		groups: user.groups ?? []
+	};
+}
+
 // Returns distinct group names currently assigned to users.
 export async function getAllGroups(): Promise<string[]> {
 	const database = await getDatabase();

@@ -9,11 +9,27 @@
 
 	let collapsed = $state(false);
 
-	function isActive(path: '/admin/products' | '/admin/stocks' | '/admin/orders' | '/admin/users' | '/admin/sell') {
+	function isActive(
+		path:
+			| '/admin/products'
+			| '/admin/stocks'
+			| '/admin/orders'
+			| '/admin/users'
+			| '/admin/sell'
+			| '/admin/logs'
+	) {
 		return page.url.pathname === resolve(path);
 	}
 
-	function navClass(path: '/admin/products' | '/admin/stocks' | '/admin/orders' | '/admin/users' | '/admin/sell') {
+	function navClass(
+		path:
+			| '/admin/products'
+			| '/admin/stocks'
+			| '/admin/orders'
+			| '/admin/users'
+			| '/admin/sell'
+			| '/admin/logs'
+	) {
 		return [
 			'flex items-center justify-center rounded-md border py-2.5 text-sm font-medium transition-all',
 			collapsed ? 'px-0 gap-0' : 'gap-3 px-3',
@@ -85,13 +101,10 @@
 					aria-label="Produits"
 					title={collapsed ? 'Produits' : undefined}
 				>
-					<Icon
-						icon="mdi:cash-register"
-						class={`size-5 shrink-0 transition-transform`}
-					/>
+					<Icon icon="mdi:cash-register" class={`size-5 shrink-0 transition-transform`} />
 					<span
 						class={[
-							'overflow-hidden text-nowrap transition-all grow',
+							'grow overflow-hidden text-nowrap transition-all',
 							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
 						]}
 						aria-hidden={collapsed}
@@ -102,7 +115,7 @@
 			</nav>
 			<p
 				class={[
-					'mb-2 mt-2 px-2 text-xs font-semibold tracking-wider text-neutral-500 uppercase transition-all',
+					'mt-2 mb-2 px-2 text-xs font-semibold tracking-wider text-neutral-500 uppercase transition-all',
 					collapsed ? 'gestion-col' : 'h-4 w-full opacity-100'
 				]}
 			>
@@ -117,13 +130,10 @@
 					aria-label="Produits"
 					title={collapsed ? 'Produits' : undefined}
 				>
-					<Icon
-						icon="mdi:text-search-variant"
-						class={`size-5 shrink-0 transition-transform`}
-					/>
+					<Icon icon="mdi:text-search-variant" class={`size-5 shrink-0 transition-transform`} />
 					<span
 						class={[
-							'overflow-hidden text-nowrap transition-all grow',
+							'grow overflow-hidden text-nowrap transition-all',
 							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
 						]}
 						aria-hidden={collapsed}
@@ -138,13 +148,10 @@
 					aria-label="Stocks"
 					title={collapsed ? 'Stocks' : undefined}
 				>
-					<Icon
-						icon="mdi:warehouse"
-						class={`size-5 shrink-0 transition-transform`}
-					/>
+					<Icon icon="mdi:warehouse" class={`size-5 shrink-0 transition-transform`} />
 					<span
 						class={[
-							'overflow-hidden text-nowrap transition-all grow',
+							'grow overflow-hidden text-nowrap transition-all',
 							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
 						]}
 						aria-hidden={collapsed}
@@ -159,13 +166,10 @@
 					aria-label="Commandes"
 					title={collapsed ? 'Commandes' : undefined}
 				>
-					<Icon
-						icon="mdi:cart"
-						class={`size-5 shrink-0 transition-transform`}
-					/>
+					<Icon icon="mdi:cart" class={`size-5 shrink-0 transition-transform`} />
 					<span
 						class={[
-							'overflow-hidden text-nowrap transition-all grow',
+							'grow overflow-hidden text-nowrap transition-all',
 							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
 						]}
 						aria-hidden={collapsed}
@@ -180,13 +184,10 @@
 					aria-label="Utilisateurs"
 					title={collapsed ? 'Utilisateurs' : undefined}
 				>
-					<Icon
-						icon="mdi:account"
-						class={`size-5 shrink-0 transition-transform`}
-					/>
+					<Icon icon="mdi:account" class={`size-5 shrink-0 transition-transform`} />
 					<span
 						class={[
-							'overflow-hidden text-nowrap transition-all grow',
+							'grow overflow-hidden text-nowrap transition-all',
 							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
 						]}
 						aria-hidden={collapsed}
@@ -201,13 +202,10 @@
 					aria-label="Logs"
 					title={collapsed ? 'Logs' : undefined}
 				>
-					<Icon
-						icon="mdi:file-document-outline"
-						class={`size-5 shrink-0 transition-transform`}
-					/>
+					<Icon icon="mdi:file-document-outline" class={`size-5 shrink-0 transition-transform`} />
 					<span
 						class={[
-							'overflow-hidden text-nowrap transition-all grow',
+							'grow overflow-hidden text-nowrap transition-all',
 							collapsed ? 'max-w-0 opacity-0' : 'max-w-32 opacity-100'
 						]}
 						aria-hidden={collapsed}
@@ -215,15 +213,13 @@
 						Historique
 					</span>
 				</a>
-
-
 			</nav>
 
 			<div class="mt-auto border-t border-neutral-800 pt-3">
 				<button
 					type="button"
 					class={[
-						'cursor-pointer flex h-9 w-full min-w-9 items-center justify-center rounded-md text-sm text-neutral-400 transition-all hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:outline-none',
+						'flex h-9 w-full min-w-9 cursor-pointer items-center justify-center rounded-md text-sm text-neutral-400 transition-all hover:bg-neutral-800 hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-indigo-400 focus-visible:outline-none',
 						collapsed ? 'gap-0 ' : 'gap-3 px-3'
 					]}
 					aria-label={collapsed ? 'Déplier la barre latérale' : 'Replier la barre latérale'}
@@ -235,10 +231,7 @@
 						class={['size-5 transition-all', collapsed ? 'rotate-180' : 'rotate-0']}
 					/>
 					<span
-						class={[
-							'text-nowrap transition-all',
-							collapsed ? 'w-0 opacity-0' : 'w-28 opacity-100'
-						]}
+						class={['text-nowrap transition-all', collapsed ? 'w-0 opacity-0' : 'w-28 opacity-100']}
 					>
 						Réduire le menu
 					</span>

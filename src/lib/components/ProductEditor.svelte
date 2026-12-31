@@ -15,6 +15,13 @@
 	);
 	let productId = $state(untrack(() => product?.path.split('/').at(-1) ?? ''));
 	let imageUrls = $state(untrack(() => product?.images.join('\n') ?? ''));
+	let visibleAtIso = $state(untrack(() => product?.visibleAt?.toISOString() ?? ''));
+
+	function toLocalDateTime(date: Date | null | undefined) {
+		if (!date) return '';
+		const localDate = new Date(date.getTime() - date.getTimezoneOffset() * 60_000);
+		return localDate.toISOString().slice(0, 16);
+	}
 
 	const folderSegments = $derived(
 		folders
@@ -128,7 +135,60 @@
 				>{product?.variants.join('\n') ?? ''}</textarea
 			>
 			<span class="mt-1 block text-xs text-neutral-500">Une taille ou variante par ligne.</span>
+			<span class="mt-1 block text-xs text-neutral-500">
+				Sans variantes renseignées, le produit utilise la variante « Unique ».
+			</span>
 		</label>
+	</div>
+
+	<div class="grid gap-4 rounded-md border border-neutral-800 bg-neutral-950/40 p-3 sm:grid-cols-2">
+		<label class="flex items-start gap-3 text-sm text-neutral-200">
+			<input
+				type="checkbox"
+				name="isVisible"
+				checked={product?.isVisible ?? false}
+				class="mt-0.5 size-4 border-neutral-600 bg-neutral-950 text-indigo-500 focus:ring-indigo-500"
+			/>
+			<span>
+				<span class="block font-medium">Visible dans la boutique</span>
+				<span class="mt-1 block text-xs text-neutral-500">
+					Un produit masqué n’apparaît pas dans le catalogue public.
+				</span>
+			</span>
+		</label>
+		<label class="flex items-start gap-3 text-sm text-neutral-200">
+			<input
+				type="checkbox"
+				name="allowPreorder"
+				checked={product?.allowPreorder ?? false}
+				class="mt-0.5 size-4 border-neutral-600 bg-neutral-950 text-indigo-500 focus:ring-indigo-500"
+			/>
+			<span>
+				<span class="block font-medium">Autoriser les précommandes</span>
+				<span class="mt-1 block text-xs text-neutral-500">
+					Le traitement des précommandes sera disponible avec les commandes.
+				</span>
+			</span>
+		</label>
+		<div class="sm:col-span-2">
+			<label for={`visible-at-${product?.path ?? 'new'}`} class="block text-sm text-neutral-300">
+				Date de publication <span class="text-neutral-500">(facultative)</span>
+			</label>
+			<input type="hidden" name="visibleAt" value={visibleAtIso} />
+			<input
+				id={`visible-at-${product?.path ?? 'new'}`}
+				type="datetime-local"
+				value={toLocalDateTime(product?.visibleAt)}
+				oninput={(event) => {
+					const value = event.currentTarget.value;
+					visibleAtIso = value ? new Date(value).toISOString() : '';
+				}}
+				class="mt-1 block border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 focus:border-indigo-400 focus:outline-none"
+			/>
+			<p class="mt-1 text-xs text-neutral-500">
+				Cochez « Visible » et choisissez une date future pour programmer la publication.
+			</p>
+		</div>
 	</div>
 
 	<label class="block text-sm text-neutral-300">

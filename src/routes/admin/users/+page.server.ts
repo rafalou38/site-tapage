@@ -3,8 +3,10 @@ import type { Actions, PageServerLoad } from './$types';
 import {
 	addManagedUserRole,
 	getAllGroups,
+	getUserByUid,
 	getUsersByRoles,
 	isUserAdmin,
+	recordAuditEvent,
 	replaceManagedUserAccess
 } from '#lib/server/database.ts';
 
@@ -60,6 +62,26 @@ export const actions: Actions = {
 			return fail(400, { message: 'Un groupe sélectionné n’existe plus.' });
 		}
 
+		const existingUser = await getUserByUid(uid);
+		if (!existingUser) return fail(404, { message: 'Cet utilisateur est introuvable.' });
+
+		const effectiveRoles = [
+			...new Set([
+				...selectedRoleStrings,
+				...(uid === admin.uid && existingUser.roles.includes('admin') ? ['admin'] : [])
+			])
+		].sort();
+		const previousManagedRoles = existingUser.roles.filter((role) => isManagedRole(role)).sort();
+		const changes: Record<string, { before: unknown; after: unknown }> = {};
+		if (JSON.stringify(previousManagedRoles) !== JSON.stringify(effectiveRoles)) {
+			changes.roles = { before: previousManagedRoles, after: effectiveRoles };
+		}
+		const previousGroups = [...existingUser.groups].sort();
+		const nextGroups = [...groups].sort();
+		if (JSON.stringify(previousGroups) !== JSON.stringify(nextGroups)) {
+			changes.groups = { before: previousGroups, after: nextGroups };
+		}
+
 		const updated = await replaceManagedUserAccess(
 			uid,
 			[...new Set(selectedRoleStrings)],
@@ -67,12 +89,23 @@ export const actions: Actions = {
 			uid === admin.uid
 		);
 		if (!updated) return fail(404, { message: 'Cet utilisateur est introuvable.' });
+		if (Object.keys(changes).length > 0) {
+			await recordAuditEvent({
+				event: 'user.access.updated',
+				userUid: existingUser.uid,
+				userName: `${existingUser.firstName} ${existingUser.lastName}`.trim(),
+				userEmail: existingUser.email,
+				actorUid: admin.uid,
+				actorName: `${admin.firstName} ${admin.lastName}`.trim(),
+				changes
+			});
+		}
 
 		redirect(303, '/admin/users');
 	},
 
 	addUser: async ({ request, locals }) => {
-		await requireAdmin(locals.user);
+		const admin = await requireAdmin(locals.user);
 		const formData = await request.formData();
 		const uid = formData.get('uid');
 		const role = formData.get('role');
@@ -81,10 +114,29 @@ export const actions: Actions = {
 			return fail(400, { message: 'Sélectionnez un utilisateur et un rôle valides.' });
 		}
 
+		const existingUser = await getUserByUid(uid);
+		if (!existingUser) return fail(404, { message: 'Cet utilisateur est introuvable.' });
 		const added = await addManagedUserRole(uid, role);
 		if (!added) {
 			return fail(409, { message: 'Cet utilisateur possède déjà un rôle d’administration.' });
 		}
+		await recordAuditEvent({
+			event: 'user.added',
+			userUid: existingUser.uid,
+			userName: `${existingUser.firstName} ${existingUser.lastName}`.trim(),
+			userEmail: existingUser.email,
+			actorUid: admin.uid,
+			actorName: `${admin.firstName} ${admin.lastName}`.trim(),
+			changes: {
+				roles: {
+					before: existingUser.roles.filter((existingRole) => isManagedRole(existingRole)),
+					after: [
+						...existingUser.roles.filter((existingRole) => isManagedRole(existingRole)),
+						role
+					].sort()
+				}
+			}
+		});
 
 		redirect(303, '/admin/users');
 	}
