@@ -25,26 +25,137 @@ async function getMongoClient(): Promise<MongoClient> {
 	return clientPromise;
 }
 
-export async function upsertUser(user: AuthenticatedUser): Promise<void> {
+export async function upsertUser(
+	user: Omit<AuthenticatedUser, 'roles' | 'groups'>
+): Promise<AuthenticatedUser> {
 	const client = await getMongoClient();
 	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
 	const users = database.collection<UserDocument>('users');
 	const now = new Date();
 
-	await users.updateOne(
+	const savedUser = await users.findOneAndUpdate(
 		{ _id: user.uid },
-		{
-			$set: {
-				firstName: user.firstName,
-				lastName: user.lastName,
-				email: user.email,
-				updatedAt: now
-			},
-			$setOnInsert: {
-				uid: user.uid,
-				createdAt: now
+		[
+			{
+				$set: {
+					uid: user.uid,
+					firstName: user.firstName,
+					lastName: user.lastName,
+					email: user.email,
+					updatedAt: now,
+					createdAt: { $ifNull: ['$createdAt', now] },
+					roles: { $ifNull: ['$roles', []] },
+					groups: { $ifNull: ['$groups', []] }
+				}
 			}
-		},
-		{ upsert: true }
+		],
+		{ upsert: true, returnDocument: 'after' }
 	);
+
+	if (!savedUser) throw new Error(`Failed to save user ${user.uid}.`);
+
+	return {
+		uid: savedUser.uid,
+		firstName: savedUser.firstName,
+		lastName: savedUser.lastName,
+		email: savedUser.email,
+		roles: savedUser.roles,
+		groups: savedUser.groups
+	};
+}
+
+export async function getUsersByRoles(roles: string[]): Promise<AuthenticatedUser[]> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const users = database.collection<UserDocument>('users');
+
+	const userDocs = await users.find({ roles: { $in: roles } }).toArray();
+
+	return userDocs.map((doc) => ({
+		uid: doc.uid,
+		firstName: doc.firstName,
+		lastName: doc.lastName,
+		email: doc.email,
+		roles: doc.roles,
+		groups: doc.groups
+	}));
+}
+
+export async function getAllGroups(): Promise<string[]> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const users = database.collection<UserDocument>('users');
+	const groups: unknown[] = await users.distinct('groups');
+
+	return groups.filter((group): group is string => typeof group === 'string').sort();
+}
+
+export async function isUserAdmin(uid: string): Promise<boolean> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const users = database.collection<UserDocument>('users');
+	return (await users.findOne({ _id: uid, roles: 'admin' }, { projection: { _id: 1 } })) !== null;
+}
+
+export async function searchUsersToManage(query: string): Promise<AuthenticatedUser[]> {
+	const terms = query.trim().split(/\s+/).filter(Boolean);
+	if (terms.length === 0) return [];
+
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const users = database.collection<UserDocument>('users');
+	const userDocs = await users
+		.find({
+			roles: { $nin: ['admin', 'manager'] },
+			$and: terms.map((term) => {
+				const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+				const regex = new RegExp(escapedTerm, 'i');
+				return {
+					$or: [{ firstName: regex }, { lastName: regex }, { email: regex }, { uid: regex }]
+				};
+			})
+		})
+		.sort({ lastName: 1, firstName: 1 })
+		.limit(20)
+		.toArray();
+
+	return userDocs.map((doc) => ({
+		uid: doc.uid,
+		firstName: doc.firstName,
+		lastName: doc.lastName,
+		email: doc.email,
+		roles: doc.roles ?? [],
+		groups: doc.groups ?? []
+	}));
+}
+
+export async function replaceManagedUserAccess(
+	uid: string,
+	managedRoles: string[],
+	groups: string[],
+	preserveAdmin = false
+): Promise<boolean> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const users = database.collection<UserDocument>('users');
+	const existingUser = await users.findOne({ _id: uid });
+	if (!existingUser) return false;
+
+	const roles = [
+		...(existingUser.roles ?? []).filter((role) => role !== 'admin' && role !== 'manager'),
+		...new Set([...managedRoles, ...(preserveAdmin ? ['admin'] : [])])
+	];
+	const result = await users.updateOne({ _id: uid }, { $set: { roles, groups } });
+	return result.matchedCount > 0;
+}
+
+export async function addManagedUserRole(uid: string, role: string): Promise<boolean> {
+	const client = await getMongoClient();
+	const database = client.db(env.MONGODB_DB_NAME || 'tapage');
+	const users = database.collection<UserDocument>('users');
+	const result = await users.updateOne(
+		{ _id: uid, roles: { $nin: ['admin', 'manager'] } },
+		{ $addToSet: { roles: role } }
+	);
+	return result.matchedCount > 0;
 }

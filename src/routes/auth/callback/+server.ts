@@ -98,8 +98,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
 		error(401, "Échec de l'authentification CAS ou attributs utilisateur manquants.");
 	}
 
-	const user = { uid, firstName, lastName, email };
-	await upsertUser(user);
+	const user = await upsertUser({ uid, firstName, lastName, email });
 
 	const token = await createSessionToken(user);
 	cookies.set(SESSION_COOKIE, token, {

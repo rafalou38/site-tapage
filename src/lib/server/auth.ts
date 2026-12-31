@@ -9,6 +9,8 @@ export interface AuthenticatedUser {
 	firstName: string;
 	lastName: string;
 	email: string;
+	roles: string[];
+	groups: string[];
 }
 
 function getJwtSecret(): Uint8Array {
@@ -20,11 +22,17 @@ function getJwtSecret(): Uint8Array {
 	return new TextEncoder().encode(secret);
 }
 
+function isStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
 export function createSessionToken(user: AuthenticatedUser): Promise<string> {
 	return new SignJWT({
 		email: user.email,
 		firstName: user.firstName,
-		lastName: user.lastName
+		lastName: user.lastName,
+		roles: user.roles,
+		groups: user.groups
 	})
 		.setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
 		.setSubject(user.uid)
@@ -48,11 +56,18 @@ export async function verifySessionToken(token: string): Promise<AuthenticatedUs
 		throw cause;
 	}
 
+	const roles =
+		payload.roles === undefined ? [] : isStringArray(payload.roles) ? payload.roles : null;
+	const groups =
+		payload.groups === undefined ? [] : isStringArray(payload.groups) ? payload.groups : null;
+
 	if (
 		typeof payload.sub !== 'string' ||
 		typeof payload.firstName !== 'string' ||
 		typeof payload.lastName !== 'string' ||
-		typeof payload.email !== 'string'
+		typeof payload.email !== 'string' ||
+		roles === null ||
+		groups === null
 	) {
 		return null;
 	}
@@ -61,6 +76,8 @@ export async function verifySessionToken(token: string): Promise<AuthenticatedUs
 		uid: payload.sub,
 		firstName: payload.firstName,
 		lastName: payload.lastName,
-		email: payload.email
+		email: payload.email,
+		roles,
+		groups
 	};
 }
