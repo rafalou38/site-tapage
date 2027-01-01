@@ -78,12 +78,18 @@ export interface AuditEvent {
 		| 'stock.updated'
 		| 'user.added'
 		| 'user.access.updated'
+		| 'order.created'
 		| 'order.delivered'
-		| 'order.deleted';
+		| 'order.deleted'
+		| 'preorder.created'
+		| 'preorder.promoted'
+		| 'preorder.delivered'
+		| 'preorder.deleted';
 	productPath?: string;
 	productName?: string;
 	group?: string;
 	orderId?: string;
+	orderType?: ShopOrder['type'];
 	userUid?: string;
 	userName?: string;
 	userEmail?: string;

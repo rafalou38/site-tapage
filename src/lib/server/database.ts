@@ -29,8 +29,11 @@ export {
 	getShopOrderById,
 	getShopOrdersForUser,
 	getShopOrdersForProduct,
+	getPromotableShopPreorderCount,
 	getShopOrderVariants,
 	hasShopOrdersForProduct,
+	promoteShopPreorder,
+	promoteAvailableShopPreorders,
 	deliverShopOrder,
 	deleteShopOrder
 } from './database/orders';

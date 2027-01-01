@@ -18,12 +18,39 @@ export async function recordAuditEvent(event: AuditEventInput): Promise<void> {
 
 export async function getAuditEvents(
 	groups: string[] | null,
-	productPath?: string
+	filters: {
+		productPath?: string;
+		event?: AuditEvent['event'];
+		group?: string;
+		target?: string;
+		actor?: string;
+	} = {}
 ): Promise<AuditEvent[]> {
 	const database = await getDatabase();
 	const filter: Document = {};
 	if (groups !== null) filter.group = { $in: groups };
-	if (productPath) filter.productPath = productPath;
+	if (filters.group) filter.group = filters.group;
+	if (filters.productPath) filter.productPath = filters.productPath;
+	if (filters.event) filter.event = filters.event;
+	if (filters.target) {
+		const targetRegex = { $regex: escapeRegex(filters.target), $options: 'i' };
+		filter.$or = [
+			{ productName: targetRegex },
+			{ productPath: targetRegex },
+			{ orderId: targetRegex },
+			{ userName: targetRegex },
+			{ userEmail: targetRegex },
+			{ userUid: targetRegex }
+		];
+	}
+	if (filters.actor) {
+		const actorRegex = { $regex: escapeRegex(filters.actor), $options: 'i' };
+		filter.$and = [
+			{
+				$or: [{ actorName: actorRegex }, { actorUid: actorRegex }]
+			}
+		];
+	}
 
 	const documents = await database
 		.collection<AuditDocument>('logs')
@@ -36,4 +63,8 @@ export async function getAuditEvents(
 		if (!_id) throw new Error('Audit event is missing its MongoDB identifier.');
 		return { ...event, id: _id.toHexString() };
 	});
+}
+
+function escapeRegex(value: string) {
+	return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

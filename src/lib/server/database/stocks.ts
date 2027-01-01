@@ -75,11 +75,24 @@ export async function reserveShopStock(
 						}
 					},
 					in: {
-						$gte: [
+						$and: [
+							{ $eq: [{ $ifNull: ['$$item.preordered', 0] }, 0] },
 							{
-								$subtract: [{ $ifNull: ['$$item.quantity', 0] }, { $ifNull: ['$$item.ordered', 0] }]
-							},
-							quantity
+								$gte: [
+									{
+										$subtract: [
+											{ $ifNull: ['$$item.quantity', 0] },
+											{
+												$add: [
+													{ $ifNull: ['$$item.ordered', 0] },
+													{ $ifNull: ['$$item.preordered', 0] }
+												]
+											}
+										]
+									},
+									quantity
+								]
+							}
 						]
 					}
 				}
@@ -137,11 +150,19 @@ export async function reserveShopStock(
 					}
 				},
 				in: {
-					$lte: [
+					$or: [
+						{ $gt: [{ $ifNull: ['$$item.preordered', 0] }, 0] },
 						{
-							$subtract: [{ $ifNull: ['$$item.quantity', 0] }, { $ifNull: ['$$item.ordered', 0] }]
-						},
-						0
+							$lt: [
+								{
+									$subtract: [
+										{ $ifNull: ['$$item.quantity', 0] },
+										{ $ifNull: ['$$item.ordered', 0] }
+									]
+								},
+								quantity
+							]
+						}
 					]
 				}
 			}
@@ -240,6 +261,113 @@ export async function releaseShopStock(
 		);
 	if (result.matchedCount !== 1) {
 		throw new Error(`Could not release reserved ${type} stock for ${path} (${variant}).`);
+	}
+}
+
+export async function promotePreorderStock(
+	path: string,
+	variant: string,
+	quantity: number
+): Promise<boolean> {
+	const database = await getDatabase();
+	const variantName = { $literal: variant };
+	const result = await database.collection<StockDocument>('stocks').updateOne(
+		{
+			_id: path,
+			$expr: {
+				$let: {
+					vars: {
+						item: {
+							$arrayElemAt: [
+								{
+									$filter: {
+										input: { $ifNull: ['$variants', []] },
+										as: 'item',
+										cond: { $eq: ['$$item.name', variantName] }
+									}
+								},
+								0
+							]
+						}
+					},
+					in: {
+						$and: [
+							{
+								$gte: [{ $ifNull: ['$$item.preordered', 0] }, quantity]
+							},
+							{
+								$gte: [
+									{
+										$subtract: [
+											{ $ifNull: ['$$item.quantity', 0] },
+											{ $ifNull: ['$$item.ordered', 0] }
+										]
+									},
+									quantity
+								]
+							}
+						]
+					}
+				}
+			}
+		},
+		[
+			{
+				$set: {
+					variants: {
+						$map: {
+							input: '$variants',
+							as: 'item',
+							in: {
+								$cond: [
+									{ $eq: ['$$item.name', variantName] },
+									{
+										$mergeObjects: [
+											'$$item',
+											{
+												ordered: {
+													$add: [{ $ifNull: ['$$item.ordered', 0] }, quantity]
+												},
+												preordered: {
+													$subtract: [{ $ifNull: ['$$item.preordered', 0] }, quantity]
+												}
+											}
+										]
+									},
+									'$$item'
+								]
+							}
+						}
+					},
+					updatedAt: new Date()
+				}
+			}
+		]
+	);
+	return result.matchedCount === 1;
+}
+
+export async function restorePromotedPreorderStock(
+	path: string,
+	variant: string,
+	quantity: number
+): Promise<void> {
+	const database = await getDatabase();
+	const result = await database.collection<StockDocument>('stocks').updateOne(
+		{
+			_id: path,
+			variants: { $elemMatch: { name: variant, ordered: { $gte: quantity } } }
+		},
+		{
+			$inc: {
+				'variants.$.ordered': -quantity,
+				'variants.$.preordered': quantity
+			},
+			$set: { updatedAt: new Date() }
+		}
+	);
+	if (result.matchedCount !== 1) {
+		throw new Error(`Could not restore promoted preorder stock for ${path} (${variant}).`);
 	}
 }
 

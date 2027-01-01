@@ -4,7 +4,8 @@ import {
 	createShopOrder,
 	getGroupProfiles,
 	getProductStocks,
-	getVisibleProductByPath
+	getVisibleProductByPath,
+	recordAuditEvent
 } from '#lib/server/database.ts';
 
 async function loadVisibleProduct(path: string) {
@@ -31,11 +32,12 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 			const saved = savedVariants.get(name);
 			const quantity = saved?.quantity ?? 0;
 			const ordered = saved?.ordered ?? 0;
+			const preordered = saved?.preordered ?? 0;
 			return {
 				name,
 				priceCents: product.variantPricesCents?.[name] ?? product.priceCents,
-				available: Math.max(0, quantity - ordered),
-				preordered: saved?.preordered ?? 0
+				available: Math.max(0, quantity - ordered - preordered),
+				preordered
 			};
 		})
 	};
@@ -89,6 +91,27 @@ export const actions: Actions = {
 					: 'Cette variante n’est plus disponible.'
 			});
 		}
+
+		await recordAuditEvent({
+			event: order.type === 'preorder' ? 'preorder.created' : 'order.created',
+			orderId: order.id,
+			orderType: order.type,
+			productPath: order.productPath,
+			productName: order.productName,
+			group: order.group,
+			userUid: user.uid,
+			userName: `${user.firstName} ${user.lastName}`.trim(),
+			userEmail: user.email,
+			actorUid: user.uid,
+			actorName: `${user.firstName} ${user.lastName}`.trim(),
+			changes: {
+				status: { before: null, after: 'pending' },
+				variant: { before: null, after: order.variant },
+				quantity: { before: null, after: order.quantity },
+				unitPriceCents: { before: null, after: order.unitPriceCents },
+				totalPriceCents: { before: null, after: order.totalPriceCents }
+			}
+		});
 
 		return { success: true, order };
 	}

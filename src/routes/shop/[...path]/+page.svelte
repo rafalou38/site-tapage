@@ -11,11 +11,15 @@
 		data.variants.find((variant) => variant.name === activeVariant) ?? data.variants[0]
 	);
 	const maxQuantity = $derived(
-		selectedStock?.available
-			? Math.min(100, selectedStock.available)
-			: data.product.allowPreorder
+		selectedStock?.preordered
+			? data.product.allowPreorder
 				? 100
 				: 0
+			: selectedStock?.available
+				? Math.min(100, selectedStock.available)
+				: data.product.allowPreorder
+					? 100
+					: 0
 	);
 	const totalPriceCents = $derived((selectedStock?.priceCents ?? 0) * quantity);
 
@@ -122,10 +126,18 @@
 					</div>
 					{#if selectedStock}
 						<p class="mt-3 text-xs text-neutral-500">
-							{#if selectedStock.available > 0}
+							{#if selectedStock.preordered > 0}
+								{selectedStock.preordered} précommande{selectedStock.preordered > 1 ? 's' : ''} déjà en
+								attente · les nouvelles demandes rejoignent la file
+							{:else if selectedStock.available > 0}
 								{selectedStock.available} disponible{selectedStock.available > 1 ? 's' : ''}
 							{:else if data.product.allowPreorder}
-								Plus de stock pour le moment · précommande ouverte
+								{#if selectedStock.preordered > 0}
+									{selectedStock.preordered} précommande{selectedStock.preordered > 1 ? 's' : ''} déjà
+									en attente · précommande ouverte
+								{:else}
+									Plus de stock pour le moment · précommande ouverte
+								{/if}
 							{:else}
 								Indisponible pour le moment
 							{/if}
@@ -194,21 +206,29 @@
 								class="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-emerald-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
 							>
 								<Icon
-									icon={selectedStock?.available ? 'mdi:check-circle-outline' : 'mdi:clock-outline'}
+									icon={selectedStock?.available && !selectedStock.preordered
+										? 'mdi:check-circle-outline'
+										: 'mdi:clock-outline'}
 									class="size-5"
 								/>
-								{selectedStock?.available
-									? 'Commander maintenant'
-									: data.product.allowPreorder
-										? 'Précommander'
-										: 'Indisponible'}
+								{selectedStock?.preordered
+									? data.product.allowPreorder
+										? 'Rejoindre la file de précommande'
+										: 'Précommandes en cours'
+									: selectedStock?.available
+										? 'Commander maintenant'
+										: data.product.allowPreorder
+											? 'Précommander'
+											: 'Indisponible'}
 							</button>
 							<p class="text-center text-xs text-neutral-400">
-								{selectedStock?.available
-									? 'Réservation immédiate · paiement bientôt disponible'
-									: data.product.allowPreorder
-										? 'La date de ta précommande fixe ton rang dans la liste d’attente.'
-										: 'Cette variante est actuellement épuisée.'}
+								{selectedStock?.preordered
+									? 'Les demandes sont traitées dans l’ordre d’arrivée.'
+									: selectedStock?.available
+										? 'Réservation immédiate · paiement bientôt disponible'
+										: data.product.allowPreorder
+											? 'La date de ta précommande fixe ton rang dans la liste d’attente.'
+											: 'Cette variante est actuellement épuisée.'}
 							</p>
 						</form>
 					{:else}

@@ -29,7 +29,10 @@
 	}
 
 	function getAvailable(product: (typeof data.products)[number], variant: string) {
-		return Math.max(0, getQuantity(product, variant) - getOrdered(product, variant));
+		return Math.max(
+			0,
+			getQuantity(product, variant) - getOrdered(product, variant) - getPreordered(product, variant)
+		);
 	}
 </script>
 
@@ -41,13 +44,12 @@
 			</p>
 			<h1 class="mt-1 text-2xl font-semibold text-neutral-50">Stocks</h1>
 			<p class="mt-1 text-sm text-neutral-400">
-				Stock réel et disponibilité par produit et variante. Les commandes et précommandes
-				apparaîtront ici lorsque leur gestion sera disponible.
+				Stock réel, commandes et précommandes par produit et variante.
 			</p>
 			<p class="mt-2 text-xs text-neutral-500">
 				Format : <span class="text-emerald-300">disponible</span>
 				(<span class="text-sky-300">réel</span> −
-				<span class="text-amber-300">commandé</span>).
+				<span class="text-amber-300">commandé</span> − précommandé).
 			</p>
 		</div>
 		<span class="border border-neutral-700 bg-neutral-800 px-3 py-1 text-sm text-neutral-300">
@@ -143,14 +145,13 @@
 																	<span aria-label="moins">−</span>
 																	<span class="text-amber-300">
 																		{getOrdered(product, variant)}
+																	</span>
+																	<span aria-label="moins">−</span>
+																	<span class="text-amber-200">
+																		{getPreordered(product, variant)}
 																	</span>)
 																</span>
 															</span>
-															{#if getPreordered(product, variant) > 0}
-																<span class="text-xs text-amber-300/80">
-																	+{getPreordered(product, variant)} préco.
-																</span>
-															{/if}
 														{/each}
 														<span
 															class="text-xs text-neutral-500 transition-colors group-open:text-indigo-300"

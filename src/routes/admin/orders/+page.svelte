@@ -208,7 +208,7 @@
 								{#if data.canDeleteOrders}
 									<td class="px-4 py-3">
 										<div class="flex min-w-36 flex-col gap-2">
-											{#if data.isAdmin && order.status !== 'delivered'}
+											{#if data.isAdmin && order.status !== 'delivered' && order.type === 'order'}
 												<form method="POST" action="?/deliverOrder">
 													<input type="hidden" name="id" value={order.id} />
 													<input
@@ -222,11 +222,17 @@
 														class="inline-flex w-full items-center justify-center gap-1.5 rounded-md bg-emerald-600 px-2.5 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
 													>
 														<Icon icon="mdi:check" class="size-4" />
-														{order.type === 'preorder'
-															? 'Livrer la précommande'
-															: 'Valider livraison'}
+														Valider livraison
 													</button>
 												</form>
+											{:else if data.isAdmin && order.type === 'preorder' && order.status !== 'delivered'}
+												<a
+													href={`/admin/sell?product=${encodeURIComponent(order.productPath)}`}
+													class="inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-amber-800 px-2.5 py-2 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-950/60"
+												>
+													<Icon icon="mdi:arrow-up-bold-circle-outline" class="size-4" />
+													Promouvoir dans Perm vente
+												</a>
 											{/if}
 											<form
 												method="POST"

@@ -5,7 +5,9 @@
 
 	let { data }: PageProps = $props();
 
-	function eventLabel(event: string) {
+	function eventLabel(event: string, orderType?: 'order' | 'preorder') {
+		const subject =
+			event.startsWith('preorder.') || orderType === 'preorder' ? 'Précommande' : 'Commande';
 		switch (event) {
 			case 'product.created':
 				return 'Produit créé';
@@ -20,9 +22,19 @@
 			case 'user.access.updated':
 				return 'Accès utilisateur modifié';
 			case 'order.delivered':
-				return 'Commande livrée';
+				return `${subject} livrée`;
 			case 'order.deleted':
-				return 'Commande supprimée';
+				return `${subject} supprimée`;
+			case 'order.created':
+				return `${subject} créée`;
+			case 'preorder.created':
+				return 'Précommande créée';
+			case 'preorder.promoted':
+				return 'Précommande convertie en commande';
+			case 'preorder.delivered':
+				return 'Précommande livrée';
+			case 'preorder.deleted':
+				return 'Précommande supprimée';
 			default:
 				return event;
 		}
@@ -30,7 +42,10 @@
 
 	function formatValue(value: unknown, field?: string) {
 		if (value === null || value === undefined) return '—';
-		if (field === 'priceCents' && typeof value === 'number') {
+		if (
+			['priceCents', 'unitPriceCents', 'totalPriceCents'].includes(field ?? '') &&
+			typeof value === 'number'
+		) {
 			return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(
 				value / 100
 			);
@@ -66,7 +81,13 @@
 			groups: 'Groupes',
 			status: 'État',
 			deliveredQuantity: 'Quantité livrée',
-			order: 'Commande'
+			order: 'Commande',
+			orderType: 'Type',
+			type: 'Type de réservation',
+			variant: 'Variante',
+			quantity: 'Quantité',
+			unitPriceCents: 'Prix unitaire (€)',
+			totalPriceCents: 'Total (€)'
 		};
 		return labels[field] ?? field;
 	}
@@ -82,10 +103,10 @@
 			<p class="mt-1 text-sm text-neutral-400">
 				{data.productPath
 					? `Modifications du produit ${data.productPath}`
-					: 'Modifications récentes des utilisateurs, produits et stocks.'}
+					: 'Historique des utilisateurs, produits, stocks, commandes et précommandes.'}
 			</p>
 		</div>
-		{#if data.productPath}
+		{#if data.productPath || data.filters.event || data.filters.group || data.filters.target || data.filters.actor}
 			<a
 				href="/admin/logs"
 				class="inline-flex items-center gap-2 border border-neutral-700 px-3 py-2 text-sm text-neutral-300 transition-colors hover:bg-neutral-800"
@@ -95,6 +116,78 @@
 			</a>
 		{/if}
 	</header>
+
+	<form
+		method="GET"
+		class="mb-5 grid gap-3 rounded-md border border-neutral-800 bg-neutral-900 p-4 sm:grid-cols-2 lg:grid-cols-4"
+	>
+		<label class="text-xs text-neutral-400">
+			Événement
+			<select
+				name="event"
+				class="mt-1 w-full rounded-md border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100"
+			>
+				<option value="">Tous les événements</option>
+				{#each data.eventOptions as eventName (eventName)}
+					<option value={eventName} selected={data.filters.event === eventName}>
+						{eventLabel(eventName)}
+					</option>
+				{/each}
+			</select>
+		</label>
+		<label class="text-xs text-neutral-400">
+			Groupe
+			<select
+				name="group"
+				class="mt-1 w-full rounded-md border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100"
+			>
+				<option value="">Tous les groupes</option>
+				{#each data.groups as group (group)}
+					<option value={group} selected={data.filters.group === group}>{group}</option>
+				{/each}
+			</select>
+		</label>
+		<label class="text-xs text-neutral-400">
+			Cible
+			<input
+				type="search"
+				name="target"
+				value={data.filters.target ?? ''}
+				maxlength="150"
+				placeholder="Produit, utilisateur ou ID commande"
+				class="mt-1 w-full rounded-md border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600"
+			/>
+		</label>
+		<label class="text-xs text-neutral-400">
+			Auteur
+			<input
+				type="search"
+				name="actor"
+				value={data.filters.actor ?? ''}
+				maxlength="150"
+				placeholder="Nom ou identifiant"
+				class="mt-1 w-full rounded-md border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600"
+			/>
+		</label>
+		{#if data.productPath}<input type="hidden" name="product" value={data.productPath} />{/if}
+		<div class="flex items-center gap-2 sm:col-span-2 lg:col-span-4">
+			<button
+				type="submit"
+				class="rounded-md bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-400"
+			>
+				Filtrer
+			</button>
+			<a
+				href="/admin/logs"
+				class="rounded-md border border-neutral-700 px-4 py-2 text-sm text-neutral-300 transition-colors hover:bg-neutral-800"
+			>
+				Effacer
+			</a>
+			<span class="ml-auto text-xs text-neutral-500">
+				{data.events.length} résultat{data.events.length === 1 ? '' : 's'}
+			</span>
+		</div>
+	</form>
 
 	{#if data.events.length > 0}
 		<div class="overflow-hidden rounded-md border border-neutral-800 bg-neutral-900">
@@ -123,10 +216,26 @@
 									<span
 										class="inline-flex rounded-md border border-neutral-700 bg-neutral-800 px-2 py-1 text-xs text-neutral-200"
 									>
-										{eventLabel(event.event)}
+										{eventLabel(event.event, event.orderType)}
 									</span>
 								</td>
 								<td class="px-4 py-3">
+									{#if event.productPath}
+										<a
+											href={`/admin/logs?product=${encodeURIComponent(event.productPath)}`}
+											class="font-medium text-neutral-100 hover:text-indigo-300 hover:underline"
+										>
+											{event.productName || event.productPath}
+										</a>
+										<code class="mt-1 block text-xs break-all text-neutral-600">
+											{event.productPath}
+										</code>
+									{/if}
+									{#if event.orderId}
+										<code class="mt-1 block text-xs break-all text-neutral-500">
+											Commande {event.orderId}
+										</code>
+									{/if}
 									{#if event.userUid}
 										<p class="font-medium text-neutral-100">
 											{event.userName || event.userEmail || event.userUid}
@@ -137,30 +246,25 @@
 										<code class="mt-1 block text-xs break-all text-neutral-600">
 											{event.userUid}
 										</code>
-									{:else if event.productPath}
-										<a
-											href={`/admin/logs?product=${encodeURIComponent(event.productPath)}`}
-											class="font-medium text-neutral-100 hover:text-indigo-300 hover:underline"
-										>
-											{event.productName}
-										</a>
-										{#if event.group}
-											<p class="mt-1">
-												<span
-													class="inline-flex rounded-md border px-1.5 py-0.5 text-xs"
-													style={getGroupStyle(event.group, data.groupColors[event.group])}
-												>
-													{event.group}
-												</span>
-											</p>
-										{/if}
-										<code class="mt-1 block text-xs break-all text-neutral-600">
-											{event.productPath}
-										</code>
+									{/if}
+									{#if event.group}
+										<p class="mt-1">
+											<span
+												class="inline-flex rounded-md border px-1.5 py-0.5 text-xs"
+												style={getGroupStyle(event.group, data.groupColors[event.group])}
+											>
+												{event.group}
+											</span>
+										</p>
 									{/if}
 								</td>
 								<td class="px-4 py-3 text-sm text-neutral-300">
 									{event.actorName || event.actorUid}
+									{#if event.actorUid && event.actorName}
+										<code class="mt-1 block text-xs break-all text-neutral-600">
+											{event.actorUid}
+										</code>
+									{/if}
 								</td>
 								<td class="min-w-64 px-4 py-3">
 									{#if Object.keys(event.changes).length > 0}
@@ -198,7 +302,7 @@
 			</div>
 			<p class="mt-3 font-medium text-neutral-200">Aucun événement pour le moment</p>
 			<p class="mt-1 text-sm text-neutral-500">
-				Les changements d’utilisateurs, de produits et de stocks apparaîtront ici.
+				Les commandes, précommandes et changements de gestion apparaîtront ici.
 			</p>
 		</div>
 	{/if}

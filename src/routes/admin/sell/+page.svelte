@@ -4,14 +4,17 @@
 
 	let { data, form }: PageProps = $props();
 	let search = $state('');
+	let orderTypeFilter = $state<'all' | 'order' | 'preorder'>('all');
 
 	let filteredOrders = $derived.by(() => {
 		const query = search.trim().toLocaleLowerCase('fr-FR');
-		if (!query) return data.orders;
-		return data.orders.filter((order) =>
-			[order.userName, order.userEmail, order.userUid]
-				.filter(Boolean)
-				.some((value) => value.toLocaleLowerCase('fr-FR').includes(query))
+		return data.orders.filter(
+			(order) =>
+				(orderTypeFilter === 'all' || order.type === orderTypeFilter) &&
+				(!query ||
+					[order.userName, order.userEmail, order.userUid]
+						.filter(Boolean)
+						.some((value) => value.toLocaleLowerCase('fr-FR').includes(query)))
 		);
 	});
 
@@ -20,6 +23,15 @@
 		return new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(
 			cents / 100
 		);
+	}
+
+	function countOrders(type: 'order' | 'preorder') {
+		return data.orders.filter((order) => order.type === type).length;
+	}
+
+	function countPendingPreorders() {
+		return data.orders.filter((order) => order.type === 'preorder' && order.status !== 'delivered')
+			.length;
 	}
 </script>
 
@@ -39,6 +51,24 @@
 			role="status"
 		>
 			La commande a été validée et le stock mis à jour.
+		</p>
+	{/if}
+
+	{#if data.promotionSummary.promoted !== undefined && data.promotionSummary.promoted > 0}
+		<p
+			class="mb-4 rounded-md border border-sky-800 bg-sky-950/40 px-4 py-3 text-sm text-sky-200"
+			role="status"
+		>
+			{data.promotionSummary.promoted} précommande{data.promotionSummary.promoted === 1 ? '' : 's'} convertie{data
+				.promotionSummary.promoted === 1
+				? ''
+				: 's'} en commande.
+			{#if data.promotionSummary.remaining}
+				{data.promotionSummary.remaining} reste{data.promotionSummary.remaining === 1 ? '' : 'nt'}
+				en attente de stock.
+			{:else}
+				Toutes les précommandes en attente ont été traitées.
+			{/if}
 		</p>
 	{/if}
 
@@ -96,10 +126,73 @@
 			</label>
 		</div>
 
-		<p class="mb-3 text-xs text-neutral-500">
-			{filteredOrders.length} commande{filteredOrders.length === 1 ? '' : 's'}
-			{search.trim() ? ' trouvée' + (filteredOrders.length === 1 ? '' : 's') : ''}
-		</p>
+		{#if countPendingPreorders() > 0}
+			<aside class="mb-4 rounded-md border border-amber-800/70 bg-amber-950/30 p-4">
+				<div class="flex items-start gap-3">
+					<Icon icon="mdi:clock-alert-outline" class="mt-0.5 size-5 shrink-0 text-amber-300" />
+					<div>
+						<p class="font-medium text-amber-100">
+							{countPendingPreorders()} précommande{countPendingPreorders() === 1 ? '' : 's'} en attente
+						</p>
+						<p class="mt-1 text-sm text-amber-100/70">
+							Quand un réassort arrive, mettez à jour la quantité dans
+							<a href="/admin/stocks" class="font-medium text-amber-200 underline">Stocks</a>. Les
+							précommandes de chaque variante seront converties dans l’ordre d’arrivée si le stock
+							le permet. La promotion réserve le stock sans marquer la commande comme livrée.
+						</p>
+					</div>
+				</div>
+				<div class="mt-3 flex flex-wrap gap-2 text-xs text-amber-100/80">
+					{#each data.stock as variant (variant.name)}
+						<span class="rounded-md border border-amber-800/70 bg-neutral-950/30 px-2 py-1">
+							{variant.name}: {Math.max(0, variant.quantity - variant.ordered)} disponible(s) pour conversion
+							·
+							{variant.preordered} précommandé(s)
+						</span>
+					{/each}
+				</div>
+				{#if data.promotablePreorderCount > 0}
+					<form method="POST" action="?/promoteAvailablePreorders" class="mt-4">
+						<input type="hidden" name="productPath" value={data.selectedPath} />
+						<button
+							type="submit"
+							class="inline-flex items-center justify-center gap-2 rounded-md bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-amber-500"
+						>
+							<Icon icon="mdi:playlist-check" class="size-4" />
+							Convertir automatiquement les précommandes disponibles ({data.promotablePreorderCount})
+						</button>
+						<p class="mt-2 text-xs text-amber-100/60">
+							Le traitement s’arrête à la première précommande trop volumineuse pour chaque
+							variante.
+						</p>
+					</form>
+				{/if}
+			</aside>
+		{/if}
+
+		<div class="mb-3 flex flex-wrap items-center justify-between gap-3">
+			<div class="flex flex-wrap gap-2" aria-label="Filtrer les commandes">
+				{#each [{ value: 'all', label: `Toutes (${data.orders.length})` }, { value: 'order', label: `Commandes (${countOrders('order')})` }, { value: 'preorder', label: `Précommandes (${countOrders('preorder')})` }] as filter (filter.value)}
+					<button
+						type="button"
+						aria-pressed={orderTypeFilter === filter.value}
+						class={[
+							'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
+							orderTypeFilter === filter.value
+								? 'border-indigo-400/40 bg-indigo-500/15 text-indigo-200'
+								: 'border-neutral-700 text-neutral-400 hover:bg-neutral-800'
+						]}
+						onclick={() => (orderTypeFilter = filter.value as typeof orderTypeFilter)}
+					>
+						{filter.label}
+					</button>
+				{/each}
+			</div>
+			<p class="text-xs text-neutral-500">
+				{filteredOrders.length} résultat{filteredOrders.length === 1 ? '' : 's'}
+				{search.trim() ? ' pour cette recherche' : ''}
+			</p>
+		</div>
 
 		{#if filteredOrders.length}
 			<ul class="space-y-3">
@@ -153,17 +246,25 @@
 							</div>
 
 							{#if order.status !== 'delivered' && order.status !== 'processing' && order.status !== 'deleting'}
-								<form method="POST" action="?/deliverOrder" class="shrink-0">
-									<input type="hidden" name="id" value={order.id} />
-									<input type="hidden" name="productPath" value={data.selectedPath} />
-									<button
-										type="submit"
-										class="inline-flex w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-emerald-500 sm:w-auto"
-									>
-										<Icon icon="mdi:check" class="size-4" />
-										Valider la livraison
-									</button>
-								</form>
+								{#if order.type === 'preorder'}
+									<div class="shrink-0">
+										<p class="max-w-52 text-right text-xs text-amber-200/70">
+											En attente de conversion automatique
+										</p>
+									</div>
+								{:else}
+									<form method="POST" action="?/deliverOrder" class="shrink-0">
+										<input type="hidden" name="id" value={order.id} />
+										<input type="hidden" name="productPath" value={data.selectedPath} />
+										<button
+											type="submit"
+											class="inline-flex w-full items-center justify-center gap-2 rounded-md bg-emerald-600 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-emerald-500 sm:w-auto"
+										>
+											<Icon icon="mdi:check" class="size-4" />
+											Valider la livraison
+										</button>
+									</form>
+								{/if}
 							{/if}
 						</div>
 					</li>

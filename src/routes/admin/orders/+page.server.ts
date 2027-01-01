@@ -106,6 +106,12 @@ export const actions: Actions = {
 		if (!order) return fail(404, { message: 'Cette commande n’existe plus.' });
 		const result = await deliverShopOrder(id);
 		if (result === 'not-found') return fail(404, { message: 'Cette commande n’existe plus.' });
+		if (result === 'not-promoted') {
+			return fail(409, {
+				message:
+					'Promouvez d’abord cette précommande dans Perm vente, en respectant l’ordre d’arrivée.'
+			});
+		}
 		if (result === 'busy') {
 			return fail(409, { message: 'Cette commande est déjà en cours de traitement.' });
 		}
@@ -118,8 +124,9 @@ export const actions: Actions = {
 			});
 		}
 		await recordAuditEvent({
-			event: 'order.delivered',
+			event: order.type === 'preorder' ? 'preorder.delivered' : 'order.delivered',
 			orderId: order.id,
+			orderType: order.type,
 			productPath: order.productPath,
 			productName: order.productName,
 			group: order.group,
@@ -154,8 +161,9 @@ export const actions: Actions = {
 			return fail(409, { message: 'Cette commande est déjà en cours de traitement.' });
 		}
 		await recordAuditEvent({
-			event: 'order.deleted',
+			event: order.type === 'preorder' ? 'preorder.deleted' : 'order.deleted',
 			orderId: order.id,
+			orderType: order.type,
 			productPath: order.productPath,
 			productName: order.productName,
 			group: order.group,

@@ -1,7 +1,14 @@
 import { ObjectId, type Document } from 'mongodb';
 import type { ShopOrder } from '../../product';
 import { getDatabase } from './client';
-import { fulfillShopStock, releaseShopStock, reserveShopStock } from './stocks';
+import {
+	fulfillShopStock,
+	getProductStocks,
+	promotePreorderStock,
+	releaseShopStock,
+	restorePromotedPreorderStock,
+	reserveShopStock
+} from './stocks';
 
 interface OrderDocument extends Document, Omit<ShopOrder, 'id'> {
 	_id: ObjectId;
@@ -145,24 +152,188 @@ export async function getShopOrderById(id: string): Promise<ShopOrder | null> {
 	return { ...order, status: order.status ?? 'pending', id: _id.toHexString() };
 }
 
+export async function promoteShopPreorder(
+	id: string
+): Promise<'promoted' | 'not-found' | 'not-preorder' | 'not-first' | 'stock-unavailable' | 'busy'> {
+	const database = await getDatabase();
+	const orders = database.collection<OrderDocument>('orders');
+	const orderId = new ObjectId(id);
+	const selected = await orders.findOne({ _id: orderId });
+	if (!selected) return 'not-found';
+	if (selected.type !== 'preorder') return 'not-preorder';
+	if (selected.status !== undefined && selected.status !== 'pending') return 'busy';
+
+	const firstPreorder = await orders.findOne(
+		{
+			productPath: selected.productPath,
+			variant: selected.variant,
+			type: 'preorder',
+			$or: [{ status: { $in: ['pending', 'processing'] } }, { status: { $exists: false } }]
+		},
+		{ sort: { createdAt: 1, _id: 1 } }
+	);
+	if (!firstPreorder || !firstPreorder._id.equals(orderId)) return 'not-first';
+
+	const claimed = await orders.findOneAndUpdate(
+		{
+			_id: orderId,
+			type: 'preorder',
+			$or: [{ status: 'pending' }, { status: { $exists: false } }]
+		},
+		{ $set: { status: 'processing' } },
+		{ returnDocument: 'after' }
+	);
+	if (!claimed) return 'busy';
+
+	let stockPromoted = false;
+	try {
+		stockPromoted = await promotePreorderStock(
+			claimed.productPath,
+			claimed.variant,
+			claimed.quantity
+		);
+		if (!stockPromoted) {
+			await orders.updateOne(
+				{ _id: orderId, type: 'preorder', status: 'processing' },
+				{ $set: { status: 'pending' } }
+			);
+			return 'stock-unavailable';
+		}
+
+		const finalized = await orders.updateOne(
+			{ _id: orderId, type: 'preorder', status: 'processing' },
+			{ $set: { type: 'order', status: 'pending' } }
+		);
+		if (finalized.matchedCount !== 1) {
+			throw new Error(`Could not finalize preorder promotion for order ${id}.`);
+		}
+		return 'promoted';
+	} catch (cause) {
+		if (stockPromoted) {
+			try {
+				await restorePromotedPreorderStock(claimed.productPath, claimed.variant, claimed.quantity);
+			} catch (rollbackCause) {
+				throw new AggregateError(
+					[cause, rollbackCause],
+					`Preorder promotion failed and stock reservation could not be restored for order ${id}.`
+				);
+			}
+		}
+		await orders.updateOne(
+			{ _id: orderId, type: 'preorder', status: 'processing' },
+			{ $set: { status: 'pending' } }
+		);
+		throw cause;
+	}
+}
+
+export async function promoteAvailableShopPreorders(
+	productPath: string
+): Promise<{ promoted: ShopOrder[]; remaining: number }> {
+	const database = await getDatabase();
+	const orders = database.collection<OrderDocument>('orders');
+	const promoted: ShopOrder[] = [];
+	const blockedVariants = new Set<string>();
+	const cursor = orders
+		.find({
+			productPath,
+			type: 'preorder',
+			$or: [{ status: { $in: ['pending', 'processing'] } }, { status: { $exists: false } }]
+		})
+		.sort({ createdAt: 1, _id: 1 });
+
+	for await (const preorder of cursor) {
+		if (blockedVariants.has(preorder.variant)) continue;
+		const result = await promoteShopPreorder(preorder._id.toHexString());
+		if (result === 'promoted') {
+			const { _id, ...order } = preorder;
+			promoted.push({
+				...order,
+				type: 'order',
+				status: 'pending',
+				id: _id.toHexString()
+			});
+		} else if (result === 'not-first' || result === 'stock-unavailable' || result === 'busy') {
+			blockedVariants.add(preorder.variant);
+		}
+	}
+
+	const remaining = await orders.countDocuments({
+		productPath,
+		type: 'preorder',
+		$or: [{ status: { $in: ['pending', 'processing'] } }, { status: { $exists: false } }]
+	});
+	return { promoted, remaining };
+}
+
+export async function getPromotableShopPreorderCount(productPath: string): Promise<number> {
+	const database = await getDatabase();
+	const orders = database.collection<OrderDocument>('orders');
+	const [stock] = await getProductStocks([productPath]);
+	const availableByVariant = new Map(
+		(stock?.variants ?? []).map((variant) => [
+			variant.name,
+			Math.max(0, variant.quantity - (variant.ordered ?? 0))
+		])
+	);
+	const reservedByVariant = new Map(
+		(stock?.variants ?? []).map((variant) => [variant.name, variant.preordered ?? 0])
+	);
+	const blockedVariants = new Set<string>();
+	let promotable = 0;
+	const cursor = orders
+		.find({
+			productPath,
+			type: 'preorder',
+			$or: [{ status: { $in: ['pending', 'processing'] } }, { status: { $exists: false } }]
+		})
+		.sort({ createdAt: 1, _id: 1 });
+
+	for await (const preorder of cursor) {
+		if (blockedVariants.has(preorder.variant)) continue;
+		if (preorder.status === 'processing') {
+			blockedVariants.add(preorder.variant);
+			continue;
+		}
+		const available = availableByVariant.get(preorder.variant) ?? 0;
+		const reserved = reservedByVariant.get(preorder.variant) ?? 0;
+		if (available < preorder.quantity || reserved < preorder.quantity) {
+			blockedVariants.add(preorder.variant);
+			continue;
+		}
+		availableByVariant.set(preorder.variant, available - preorder.quantity);
+		reservedByVariant.set(preorder.variant, reserved - preorder.quantity);
+		promotable += 1;
+	}
+
+	return promotable;
+}
+
 function escapeRegex(value: string) {
 	return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 export async function deliverShopOrder(
 	id: string
-): Promise<'delivered' | 'already-delivered' | 'stock-unavailable' | 'not-found' | 'busy'> {
+): Promise<
+	'delivered' | 'already-delivered' | 'stock-unavailable' | 'not-found' | 'not-promoted' | 'busy'
+> {
 	const database = await getDatabase();
 	const orders = database.collection<OrderDocument>('orders');
 	const orderId = new ObjectId(id);
 	const order = await orders.findOneAndUpdate(
-		{ _id: orderId, $or: [{ status: 'pending' }, { status: { $exists: false } }] },
+		{
+			_id: orderId,
+			type: 'order',
+			$or: [{ status: 'pending' }, { status: { $exists: false } }]
+		},
 		{ $set: { status: 'processing' } },
 		{ returnDocument: 'after' }
 	);
 	if (!order) {
-		const order = await orders.findOne({ _id: orderId }, { projection: { status: 1 } });
+		const order = await orders.findOne({ _id: orderId }, { projection: { status: 1, type: 1 } });
 		if (!order) return 'not-found';
+		if (order.type === 'preorder') return 'not-promoted';
 		return order.status === 'delivered' ? 'already-delivered' : 'busy';
 	}
 
