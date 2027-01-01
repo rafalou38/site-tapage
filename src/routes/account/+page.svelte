@@ -75,12 +75,18 @@
 								<span
 									class={[
 										'shrink-0 rounded-full px-2.5 py-1 text-xs font-medium',
-										order.type === 'order'
-											? 'bg-emerald-50 text-emerald-800'
-											: 'bg-amber-50 text-amber-800'
+										order.status === 'delivered'
+											? 'bg-sky-50 text-sky-800'
+											: order.type === 'order'
+												? 'bg-emerald-50 text-emerald-800'
+												: 'bg-amber-50 text-amber-800'
 									]}
 								>
-									{order.type === 'order' ? 'Réservée' : 'Précommande'}
+									{order.status === 'delivered'
+										? 'Livrée'
+										: order.type === 'order'
+											? 'À livrer'
+											: 'Précommande'}
 								</span>
 							</div>
 							<div class="mt-4 grid grid-cols-2 gap-3 border-t border-neutral-100 pt-3 text-sm">

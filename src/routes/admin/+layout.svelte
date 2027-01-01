@@ -5,39 +5,43 @@
 	import Icon from '@iconify/svelte';
 	import { fly } from 'svelte/transition';
 
-	let { children }: LayoutProps = $props();
+	let { children, data }: LayoutProps = $props();
 
 	let collapsed = $state(false);
+	const isAdmin = $derived(data.roles.includes('admin'));
+	const isSeller = $derived(
+		data.roles.includes('seller') && !isAdmin && !data.roles.includes('manager')
+	);
 
-	function isActive(
-		path:
-			| '/admin/products'
-			| '/admin/stocks'
-			| '/admin/orders'
-			| '/admin/users'
-			| '/admin/groups'
-			| '/admin/sell'
-			| '/admin/logs'
-	) {
+	type NavigationPath =
+		| '/admin/products'
+		| '/admin/stocks'
+		| '/admin/orders'
+		| '/admin/users'
+		| '/admin/groups'
+		| '/admin/sell'
+		| '/admin/logs';
+
+	function canAccess(path: NavigationPath) {
+		if (isAdmin) return true;
+		if (isSeller) return path === '/admin/sell' || path === '/admin/stocks';
+		return path !== '/admin/groups';
+	}
+
+	function isActive(path: NavigationPath) {
 		return page.url.pathname === resolve(path);
 	}
 
-	function navClass(
-		path:
-			| '/admin/products'
-			| '/admin/stocks'
-			| '/admin/orders'
-			| '/admin/users'
-			| '/admin/groups'
-			| '/admin/sell'
-			| '/admin/logs'
-	) {
+	function navClass(path: NavigationPath) {
+		const enabled = canAccess(path);
 		return [
 			'flex items-center justify-center rounded-md border py-2.5 text-sm font-medium transition-all',
 			collapsed ? 'px-0 gap-0' : 'gap-3 px-3',
-			isActive(path)
-				? 'border-indigo-400/20 bg-indigo-500/10 text-indigo-200'
-				: 'border-transparent text-neutral-400 hover:bg-neutral-800/70 hover:text-neutral-100'
+			enabled
+				? isActive(path)
+					? 'border-indigo-400/20 bg-indigo-500/10 text-indigo-200'
+					: 'border-transparent text-neutral-400 hover:bg-neutral-800/70 hover:text-neutral-100'
+				: 'cursor-not-allowed border-transparent text-neutral-600 opacity-50'
 		];
 	}
 </script>
@@ -98,10 +102,12 @@
 			<nav aria-label="Navigation de Vente" class="flex flex-col gap-1">
 				<a
 					class={navClass('/admin/sell')}
-					href={resolve('/admin/sell')}
+					href={canAccess('/admin/sell') ? resolve('/admin/sell') : undefined}
+					aria-disabled={!canAccess('/admin/sell')}
+					tabindex={canAccess('/admin/sell') ? 0 : -1}
 					aria-current={isActive('/admin/sell') ? 'page' : undefined}
-					aria-label="Produits"
-					title={collapsed ? 'Produits' : undefined}
+					aria-label="Perm vente"
+					title={collapsed ? 'Perm vente' : undefined}
 				>
 					<Icon icon="mdi:cash-register" class={`size-5 shrink-0 transition-transform`} />
 					<span
@@ -127,7 +133,9 @@
 			<nav aria-label="Navigation d’administration" class="flex flex-col gap-1">
 				<a
 					class={navClass('/admin/products')}
-					href={resolve('/admin/products')}
+					href={canAccess('/admin/products') ? resolve('/admin/products') : undefined}
+					aria-disabled={!canAccess('/admin/products')}
+					tabindex={canAccess('/admin/products') ? 0 : -1}
 					aria-current={isActive('/admin/products') ? 'page' : undefined}
 					aria-label="Produits"
 					title={collapsed ? 'Produits' : undefined}
@@ -145,7 +153,9 @@
 				</a>
 				<a
 					class={navClass('/admin/stocks')}
-					href={resolve('/admin/stocks')}
+					href={canAccess('/admin/stocks') ? resolve('/admin/stocks') : undefined}
+					aria-disabled={!canAccess('/admin/stocks')}
+					tabindex={canAccess('/admin/stocks') ? 0 : -1}
 					aria-current={isActive('/admin/stocks') ? 'page' : undefined}
 					aria-label="Stocks"
 					title={collapsed ? 'Stocks' : undefined}
@@ -163,7 +173,9 @@
 				</a>
 				<a
 					class={navClass('/admin/orders')}
-					href={resolve('/admin/orders')}
+					href={canAccess('/admin/orders') ? resolve('/admin/orders') : undefined}
+					aria-disabled={!canAccess('/admin/orders')}
+					tabindex={canAccess('/admin/orders') ? 0 : -1}
 					aria-current={isActive('/admin/orders') ? 'page' : undefined}
 					aria-label="Commandes"
 					title={collapsed ? 'Commandes' : undefined}
@@ -181,7 +193,9 @@
 				</a>
 				<a
 					class={navClass('/admin/users')}
-					href={resolve('/admin/users')}
+					href={canAccess('/admin/users') ? resolve('/admin/users') : undefined}
+					aria-disabled={!canAccess('/admin/users')}
+					tabindex={canAccess('/admin/users') ? 0 : -1}
 					aria-current={isActive('/admin/users') ? 'page' : undefined}
 					aria-label="Utilisateurs"
 					title={collapsed ? 'Utilisateurs' : undefined}
@@ -199,7 +213,9 @@
 				</a>
 				<a
 					class={navClass('/admin/groups')}
-					href={resolve('/admin/groups')}
+					href={canAccess('/admin/groups') ? resolve('/admin/groups') : undefined}
+					aria-disabled={!canAccess('/admin/groups')}
+					tabindex={canAccess('/admin/groups') ? 0 : -1}
 					aria-current={isActive('/admin/groups') ? 'page' : undefined}
 					aria-label="Groupes"
 					title={collapsed ? 'Groupes' : undefined}
@@ -217,7 +233,9 @@
 				</a>
 				<a
 					class={navClass('/admin/logs')}
-					href={resolve('/admin/logs')}
+					href={canAccess('/admin/logs') ? resolve('/admin/logs') : undefined}
+					aria-disabled={!canAccess('/admin/logs')}
+					tabindex={canAccess('/admin/logs') ? 0 : -1}
 					aria-current={isActive('/admin/logs') ? 'page' : undefined}
 					aria-label="Logs"
 					title={collapsed ? 'Logs' : undefined}

@@ -20,8 +20,8 @@ async function requireStockAccess(uid: string | undefined): Promise<StockAccess>
 	if (!uid) error(403, 'Accès réservé à l’équipe de gestion.');
 	const user = await getUserAccess(uid);
 	const isAdmin = user?.roles.includes('admin') ?? false;
-	if (!user || (!isAdmin && !user.roles.includes('manager'))) {
-		error(403, 'Accès réservé aux admins et aux managers.');
+	if (!user || (!isAdmin && !user.roles.includes('manager') && !user.roles.includes('seller'))) {
+		error(403, 'Accès réservé aux admins, managers et vendeurs.');
 	}
 
 	return { isAdmin, groups: user.groups };

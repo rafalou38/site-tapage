@@ -26,10 +26,16 @@ export { createGroup, getGroupProfiles, saveGroupProfile } from './database/grou
 
 export {
 	getShopOrders,
+	getShopOrderById,
 	getShopOrdersForUser,
+	getShopOrdersForProduct,
 	getShopOrderVariants,
-	hasShopOrdersForProduct
+	hasShopOrdersForProduct,
+	deliverShopOrder,
+	deleteShopOrder
 } from './database/orders';
+
+export type { ShopOrderFilters } from './database/orders';
 
 export { createShopOrder } from './database/orders';
 

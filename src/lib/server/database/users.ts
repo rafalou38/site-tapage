@@ -2,6 +2,8 @@ import { getDatabase } from './client';
 import type { AuthenticatedUser } from '../auth';
 import type { Document } from 'mongodb';
 
+const DEFAULT_ADMIN_UID = 'rafael.martinez';
+
 interface UserDocument extends Document, AuthenticatedUser {
 	_id: string;
 	createdAt: Date;
@@ -27,7 +29,12 @@ export async function upsertUser(
 					email: user.email,
 					updatedAt: now,
 					createdAt: { $ifNull: ['$createdAt', now] },
-					roles: { $ifNull: ['$roles', []] },
+					roles: {
+						$setUnion: [
+							{ $ifNull: ['$roles', []] },
+							// { $cond: [{ $eq: [user.uid, DEFAULT_ADMIN_UID] }, ['admin'], []] }
+						]
+					},
 					groups: { $ifNull: ['$groups', []] }
 				}
 			}
@@ -113,28 +120,31 @@ export async function getUserAccess(
 	return { roles: user.roles ?? [], groups: user.groups ?? [] };
 }
 
-// Each search term must match a name, email, or UID; managed users are excluded.
-export async function searchUsersToManage(query: string): Promise<AuthenticatedUser[]> {
+// Each search term must match a name, email, or UID; users with a managed role are excluded.
+export async function searchUsersToManage(
+	query: string,
+	allowedGroups: string[] | null = null
+): Promise<AuthenticatedUser[]> {
 	const terms = query.trim().split(/\s+/).filter(Boolean);
 	if (terms.length === 0) return [];
 
 	const database = await getDatabase();
 	const users = database.collection<UserDocument>('users');
-	const userDocs = await users
-		.find({
-			roles: { $nin: ['admin', 'manager'] },
-			$and: terms.map((term) => {
-				// Treat user input literally rather than as regular-expression syntax.
-				const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-				const regex = new RegExp(escapedTerm, 'i');
-				return {
-					$or: [{ firstName: regex }, { lastName: regex }, { email: regex }, { uid: regex }]
-				};
-			})
+	const filter: Document = {
+		roles: { $nin: ['admin', 'manager', 'seller'] },
+		$and: terms.map((term) => {
+			// Treat user input literally rather than as regular-expression syntax.
+			const escapedTerm = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+			const regex = new RegExp(escapedTerm, 'i');
+			return {
+				$or: [{ firstName: regex }, { lastName: regex }, { email: regex }, { uid: regex }]
+			};
 		})
-		.sort({ lastName: 1, firstName: 1 })
-		.limit(20)
-		.toArray();
+	};
+	if (allowedGroups !== null) {
+		filter.groups = { $not: { $elemMatch: { $nin: allowedGroups } } };
+	}
+	const userDocs = await users.find(filter).sort({ lastName: 1, firstName: 1 }).limit(20).toArray();
 
 	return userDocs.map((doc) => ({
 		uid: doc.uid,
@@ -146,12 +156,13 @@ export async function searchUsersToManage(query: string): Promise<AuthenticatedU
 	}));
 }
 
-// Replaces admin/manager roles and groups while retaining all other roles.
+// Replaces managed roles and groups while retaining all other roles.
 export async function replaceManagedUserAccess(
 	uid: string,
 	managedRoles: string[],
 	groups: string[],
-	preserveAdmin = false
+	preserveAdmin = false,
+	preserveManager = false
 ): Promise<boolean> {
 	const database = await getDatabase();
 	const users = database.collection<UserDocument>('users');
@@ -159,20 +170,30 @@ export async function replaceManagedUserAccess(
 	if (!existingUser) return false;
 
 	const roles = [
-		...(existingUser.roles ?? []).filter((role) => role !== 'admin' && role !== 'manager'),
-		...new Set([...managedRoles, ...(preserveAdmin ? ['admin'] : [])])
+		...(existingUser.roles ?? []).filter(
+			(role) => role !== 'admin' && role !== 'manager' && role !== 'seller'
+		),
+		...new Set([
+			...managedRoles,
+			...(preserveAdmin ? ['admin'] : []),
+			...(preserveManager ? ['manager'] : [])
+		])
 	];
 	const result = await users.updateOne({ _id: uid }, { $set: { roles, groups } });
 	return result.matchedCount > 0;
 }
 
-// Adds a managed role only if the user has neither admin nor manager access.
-export async function addManagedUserRole(uid: string, role: string): Promise<boolean> {
+// Adds a managed role only if the user has no managed role already.
+export async function addManagedUserRole(
+	uid: string,
+	role: string,
+	groups: string[]
+): Promise<boolean> {
 	const database = await getDatabase();
 	const users = database.collection<UserDocument>('users');
 	const result = await users.updateOne(
-		{ _id: uid, roles: { $nin: ['admin', 'manager'] } },
-		{ $addToSet: { roles: role } }
+		{ _id: uid, roles: { $nin: ['admin', 'manager', 'seller'] } },
+		{ $addToSet: { roles: role }, $set: { groups } }
 	);
 	return result.matchedCount > 0;
 }

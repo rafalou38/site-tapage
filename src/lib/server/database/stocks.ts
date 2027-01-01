@@ -1,3 +1,4 @@
+import type { Document, Filter } from 'mongodb';
 import { getDatabase } from './client';
 import type { ProductStock, ProductStockVariant } from '../../product';
 
@@ -240,6 +241,62 @@ export async function releaseShopStock(
 	if (result.matchedCount !== 1) {
 		throw new Error(`Could not release reserved ${type} stock for ${path} (${variant}).`);
 	}
+}
+
+export async function fulfillShopStock(
+	path: string,
+	variant: string,
+	quantity: number,
+	type: 'order' | 'preorder'
+): Promise<boolean> {
+	const database = await getDatabase();
+	const reservedField = type === 'order' ? 'ordered' : 'preordered';
+	const filter: Filter<StockDocument> = {
+		_id: path,
+		variants: {
+			$elemMatch: {
+				name: variant,
+				quantity: { $gte: quantity },
+				[reservedField]: { $gte: quantity }
+			}
+		}
+	};
+	if (type === 'preorder') {
+		filter.$expr = {
+			$let: {
+				vars: {
+					item: {
+						$arrayElemAt: [
+							{
+								$filter: {
+									input: { $ifNull: ['$variants', []] },
+									as: 'item',
+									cond: { $eq: ['$$item.name', { $literal: variant }] }
+								}
+							},
+							0
+						]
+					}
+				},
+				in: {
+					$gte: [
+						{
+							$subtract: [{ $ifNull: ['$$item.quantity', 0] }, { $ifNull: ['$$item.ordered', 0] }]
+						},
+						quantity
+					]
+				}
+			}
+		};
+	}
+	const result = await database.collection<StockDocument>('stocks').updateOne(filter, {
+		$inc: {
+			'variants.$.quantity': -quantity,
+			[`variants.$.${reservedField}`]: -quantity
+		},
+		$set: { updatedAt: new Date() }
+	});
+	return result.matchedCount === 1;
 }
 
 export async function deleteProductStock(path: string): Promise<void> {

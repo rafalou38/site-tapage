@@ -103,7 +103,7 @@
 			<h1 class="mt-1 text-2xl font-semibold text-neutral-50">Utilisateurs</h1>
 		</div>
 		<span class="border border-neutral-700 bg-neutral-800 px-3 py-1 text-sm text-neutral-300">
-			{data.users.length} Administrateur{data.users.length > 1 ? 's' : ''}
+			{data.users.length} responsable{data.users.length > 1 ? 's' : ''}
 		</span>
 	</div>
 
@@ -116,13 +116,13 @@
 	<div class="mb-5 rounded-md border border-neutral-800 bg-neutral-900 p-4">
 		<h2 class="font-medium text-neutral-100">Ajouter un utilisateur existant</h2>
 		<p class="mt-1 text-sm text-neutral-400">
-			Recherchez un utilisateur par nom, adresse e-mail ou identifiant, puis attribuez-lui un rôle.
-			Seuls les admins peuvent accorder ces rôles.
+			Recherchez un utilisateur, choisissez son rôle et son groupe. Les managers peuvent créer des
+			vendeurs et d’autres managers pour leurs groupes.
 		</p>
 		<form
 			method="POST"
 			action="?/addUser"
-			class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto] sm:items-start"
+			class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-start"
 		>
 			<div class="relative min-w-56 flex-1">
 				<label for="user-search" class="block text-sm text-neutral-300">Utilisateur</label>
@@ -140,7 +140,7 @@
 					class="mt-1 block w-full border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 placeholder:text-neutral-600 focus:border-indigo-400 focus:outline-none"
 				/>
 				<p id="user-search-help" class="mt-1 text-xs text-neutral-500">
-					Les résultats sont limités aux utilisateurs sans rôle admin ou manager.
+					Les résultats sont limités aux utilisateurs sans rôle de gestion.
 				</p>
 				{#if searchQuery.trim().length >= 2 && !selectedUser}
 					<div
@@ -182,16 +182,39 @@
 				<select
 					id="user-role"
 					name="role"
+					required
 					class="mt-1 block w-full border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 focus:border-indigo-400 focus:outline-none"
 				>
+					{#if data.isAdmin}<option value="admin">Admin</option>{/if}
 					<option value="manager">Manager</option>
-					<option value="admin">Admin</option>
+					<option value="seller">Vendeur</option>
 				</select>
 			</div>
+			<fieldset class="sm:col-span-2">
+				<legend class="text-sm text-neutral-300">Groupes accessibles</legend>
+				<div class="mt-2 flex flex-wrap gap-2">
+					{#each data.groups as group (group)}
+						<label
+							class="inline-flex cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-sm"
+							style={getGroupStyle(group, data.groupColors[group])}
+						>
+							<input
+								type="checkbox"
+								name="groups"
+								value={group}
+								class="size-4 border-neutral-600 bg-neutral-950 text-indigo-500 focus:ring-indigo-500"
+							/>
+							{group}
+						</label>
+					{:else}
+						<p class="text-sm text-neutral-500">Aucun groupe accessible.</p>
+					{/each}
+				</div>
+			</fieldset>
 			<button
 				type="submit"
 				disabled={!selectedUser}
-				class="bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50 sm:mt-6"
+				class="w-fit bg-indigo-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-400 disabled:cursor-not-allowed disabled:opacity-50"
 			>
 				Ajouter
 			</button>
@@ -256,7 +279,9 @@
 													'inline-flex rounded-md border px-2 py-1 text-xs font-medium',
 													role === 'admin'
 														? 'border-violet-400 bg-violet-500 text-white'
-														: 'border-neutral-700 bg-neutral-800 text-neutral-300'
+														: role === 'manager'
+															? 'border-amber-400 bg-amber-500 text-neutral-950'
+															: 'border-neutral-700 bg-neutral-800 text-neutral-300'
 												]}
 											>
 												{role.charAt(0).toUpperCase() + role.slice(1)}
@@ -297,11 +322,14 @@
 													Rôles
 												</legend>
 												<div class="flex gap-5">
-													{#each ['admin', 'manager'] as role (role)}
+													{#each data.isAdmin ? ['admin', 'manager', 'seller'] : ['manager', 'seller'] as role (role)}
 														<label
-															class="flex items-center gap-2 text-sm text-neutral-300"
-															class:opacity-50={user.uid === data.currentAdminUid &&
-																role === 'admin'}
+															class={[
+																'flex items-center gap-2 text-sm text-neutral-300',
+																user.uid === data.currentUserUid &&
+																	(role === 'admin' || (role === 'manager' && !data.isAdmin)) &&
+																	'opacity-50'
+															]}
 														>
 															<input
 																type="checkbox"
@@ -309,23 +337,33 @@
 																value={role}
 																form={getFormId(user.uid)}
 																checked={user.roles.includes(role)}
-																disabled={user.uid === data.currentAdminUid && role === 'admin'}
+																disabled={user.uid === data.currentUserUid &&
+																	(role === 'admin' || (role === 'manager' && !data.isAdmin))}
 																class="size-4 border-neutral-600 bg-neutral-950 text-indigo-500 focus:ring-indigo-500"
 															/>
-															{role === 'admin' ? 'Admin' : 'Manager'}
+															{role === 'admin'
+																? 'Admin'
+																: role === 'manager'
+																	? 'Manager'
+																	: 'Vendeur'}
 														</label>
 													{/each}
 												</div>
-												{#if user.uid === data.currentAdminUid}
+												{#if user.uid === data.currentUserUid && data.isAdmin}
 													<p class="mt-2 text-xs text-neutral-500">
 														Votre rôle Admin ne peut pas être retiré depuis votre propre compte.
 													</p>
 												{/if}
-												{#if user.roles.some((role) => role !== 'admin' && role !== 'manager')}
+												{#if user.uid === data.currentUserUid && !data.isAdmin}
+													<p class="mt-2 text-xs text-neutral-500">
+														Votre rôle Manager ne peut pas être retiré depuis votre propre compte.
+													</p>
+												{/if}
+												{#if user.roles.some((role) => !['admin', 'manager', 'seller'].includes(role))}
 													<p class="mt-2 text-xs text-neutral-500">
 														Autres rôles conservés :
 														{user.roles
-															.filter((role) => role !== 'admin' && role !== 'manager')
+															.filter((role) => !['admin', 'manager', 'seller'].includes(role))
 															.join(', ')}
 													</p>
 												{/if}
@@ -348,6 +386,7 @@
 																value={group}
 																form={getFormId(user.uid)}
 																checked={user.groups.includes(group)}
+																disabled={user.uid === data.currentUserUid && !data.isAdmin}
 																class="size-4 border-neutral-600 bg-neutral-950 text-indigo-500 focus:ring-indigo-500"
 															/>
 															{group}

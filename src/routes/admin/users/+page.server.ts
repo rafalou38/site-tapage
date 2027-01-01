@@ -4,6 +4,7 @@ import {
 	addManagedUserRole,
 	getAllGroups,
 	getGroupProfiles,
+	getUserAccess,
 	getUserByUid,
 	getUsersByRoles,
 	isUserAdmin,
@@ -11,34 +12,78 @@ import {
 	replaceManagedUserAccess
 } from '#lib/server/database.ts';
 
-const managedRoles = ['admin', 'manager'] as const;
-
+const managedRoles = ['admin', 'manager', 'seller'] as const;
 type ManagedRole = (typeof managedRoles)[number];
 
-function isManagedRole(role: string): role is ManagedRole {
-	return role === 'admin' || role === 'manager';
+interface UserManagementAccess {
+	uid: string;
+	firstName: string;
+	lastName: string;
+	isAdmin: boolean;
+	groups: string[];
 }
 
-async function requireAdmin(user: App.Locals['user']): Promise<NonNullable<App.Locals['user']>> {
-	if (!user?.roles.includes('admin') || !(await isUserAdmin(user.uid))) {
-		error(403, 'Accès réservé aux administrateurs.');
+function isManagedRole(role: string): role is ManagedRole {
+	return managedRoles.includes(role as ManagedRole);
+}
+
+async function requireUserManagementAccess(
+	user: App.Locals['user']
+): Promise<UserManagementAccess> {
+	if (!user) error(403, 'Accès réservé à l’équipe de gestion.');
+	const currentAccess = await getUserAccess(user.uid);
+	const isAdmin = currentAccess?.roles.includes('admin') ?? false;
+	const isManager = currentAccess?.roles.includes('manager') ?? false;
+	if (!currentAccess || (!isAdmin && !isManager)) {
+		error(403, 'Accès réservé aux admins et aux managers.');
 	}
-	return user;
+
+	return {
+		uid: user.uid,
+		firstName: user.firstName,
+		lastName: user.lastName,
+		isAdmin,
+		groups: currentAccess.groups
+	};
+}
+
+function hasOnlyAllowedGroups(groups: string[], allowedGroups: Set<string>) {
+	return groups.every((group) => allowedGroups.has(group));
 }
 
 export const load: PageServerLoad = async ({ locals }) => {
-	const admin = await requireAdmin(locals.user);
+	const access = await requireUserManagementAccess(locals.user);
+	const allGroups = await getAllGroups();
+	const groups = access.isAdmin
+		? allGroups
+		: access.groups.filter((group) => allGroups.includes(group));
+	const allowedGroups = new Set(groups);
+	const [allManagedUsers, profiles] = await Promise.all([
+		getUsersByRoles([...managedRoles]),
+		getGroupProfiles(groups)
+	]);
+	const users = access.isAdmin
+		? allManagedUsers
+		: allManagedUsers.filter(
+				(user) =>
+					!user.roles.includes('admin') &&
+					user.groups.length > 0 &&
+					user.groups.some((group) => allowedGroups.has(group)) &&
+					hasOnlyAllowedGroups(user.groups, allowedGroups)
+			);
 
-	const [users, groups] = await Promise.all([getUsersByRoles([...managedRoles]), getAllGroups()]);
-	const profiles = await getGroupProfiles(groups);
-	const groupColors = Object.fromEntries(profiles.map((profile) => [profile.name, profile.color]));
-
-	return { users, groups, groupColors, currentAdminUid: admin.uid };
+	return {
+		users,
+		groups,
+		isAdmin: access.isAdmin,
+		currentUserUid: access.uid,
+		groupColors: Object.fromEntries(profiles.map((profile) => [profile.name, profile.color]))
+	};
 };
 
 export const actions: Actions = {
 	saveAccess: async ({ request, locals }) => {
-		const admin = await requireAdmin(locals.user);
+		const access = await requireUserManagementAccess(locals.user);
 		const formData = await request.formData();
 		const uid = formData.get('uid');
 		const selectedRoles = formData.getAll('roles');
@@ -57,24 +102,56 @@ export const actions: Actions = {
 			return fail(400, { message: 'Les rôles ou les groupes transmis sont invalides.' });
 		}
 
-		const groups = [
-			...new Set(selectedGroups.filter((group): group is string => typeof group === 'string'))
-		];
-		const availableGroups = new Set(await getAllGroups());
-		if (groups.some((group) => !availableGroups.has(group))) {
-			return fail(400, { message: 'Un groupe sélectionné n’existe plus.' });
+		if (!access.isAdmin && selectedRoleStrings.includes('admin')) {
+			error(403, 'Seuls les administrateurs peuvent attribuer le rôle admin.');
 		}
 
 		const existingUser = await getUserByUid(uid);
 		if (!existingUser) return fail(404, { message: 'Cet utilisateur est introuvable.' });
+		if (
+			!access.isAdmin &&
+			(existingUser.roles.includes('admin') ||
+				existingUser.groups.length === 0 ||
+				!existingUser.groups.some((group) => access.groups.includes(group)) ||
+				!hasOnlyAllowedGroups(existingUser.groups, new Set(access.groups)))
+		) {
+			error(403, 'Vous ne pouvez gérer que les utilisateurs de vos groupes.');
+		}
+
+		const submittedGroups = [
+			...new Set(selectedGroups.filter((group): group is string => typeof group === 'string'))
+		];
+		const availableGroups = access.isAdmin ? new Set(await getAllGroups()) : new Set(access.groups);
+		if (!hasOnlyAllowedGroups(submittedGroups, availableGroups)) {
+			error(403, 'Vous ne pouvez attribuer que les groupes auxquels vous avez accès.');
+		}
+
+		const preserveAdmin =
+			access.isAdmin && uid === access.uid && existingUser.roles.includes('admin');
+		const preserveManager =
+			!access.isAdmin && uid === access.uid && existingUser.roles.includes('manager');
+		if (preserveManager && !selectedRoleStrings.includes('manager')) {
+			return fail(400, { message: 'Vous ne pouvez pas retirer votre propre rôle de manager.' });
+		}
 
 		const effectiveRoles = [
 			...new Set([
 				...selectedRoleStrings,
-				...(uid === admin.uid && existingUser.roles.includes('admin') ? ['admin'] : [])
+				...(preserveAdmin ? ['admin'] : []),
+				...(preserveManager ? ['manager'] : [])
 			])
 		].sort();
-		const previousManagedRoles = existingUser.roles.filter((role) => isManagedRole(role)).sort();
+		const groups = preserveManager ? existingUser.groups : submittedGroups;
+		if (
+			effectiveRoles.some((role) => role === 'manager' || role === 'seller') &&
+			groups.length === 0
+		) {
+			return fail(400, {
+				message: 'Un manager ou un vendeur doit être affecté à au moins un groupe.'
+			});
+		}
+
+		const previousManagedRoles = existingUser.roles.filter(isManagedRole).sort();
 		const changes: Record<string, { before: unknown; after: unknown }> = {};
 		if (JSON.stringify(previousManagedRoles) !== JSON.stringify(effectiveRoles)) {
 			changes.roles = { before: previousManagedRoles, after: effectiveRoles };
@@ -87,9 +164,10 @@ export const actions: Actions = {
 
 		const updated = await replaceManagedUserAccess(
 			uid,
-			[...new Set(selectedRoleStrings)],
+			selectedRoleStrings,
 			groups,
-			uid === admin.uid
+			preserveAdmin,
+			preserveManager
 		);
 		if (!updated) return fail(404, { message: 'Cet utilisateur est introuvable.' });
 		if (Object.keys(changes).length > 0) {
@@ -98,8 +176,8 @@ export const actions: Actions = {
 				userUid: existingUser.uid,
 				userName: `${existingUser.firstName} ${existingUser.lastName}`.trim(),
 				userEmail: existingUser.email,
-				actorUid: admin.uid,
-				actorName: `${admin.firstName} ${admin.lastName}`.trim(),
+				actorUid: access.uid,
+				actorName: `${access.firstName} ${access.lastName}`.trim(),
 				changes
 			});
 		}
@@ -108,18 +186,44 @@ export const actions: Actions = {
 	},
 
 	addUser: async ({ request, locals }) => {
-		const admin = await requireAdmin(locals.user);
+		const access = await requireUserManagementAccess(locals.user);
 		const formData = await request.formData();
 		const uid = formData.get('uid');
 		const role = formData.get('role');
+		const selectedGroups = formData.getAll('groups');
 
-		if (typeof uid !== 'string' || !uid || typeof role !== 'string' || !isManagedRole(role)) {
-			return fail(400, { message: 'Sélectionnez un utilisateur et un rôle valides.' });
+		if (
+			typeof uid !== 'string' ||
+			!uid ||
+			typeof role !== 'string' ||
+			!isManagedRole(role) ||
+			selectedGroups.some((group) => typeof group !== 'string')
+		) {
+			return fail(400, { message: 'Sélectionnez un utilisateur, un rôle et des groupes valides.' });
+		}
+		if (!access.isAdmin && role === 'admin') {
+			error(403, 'Seuls les administrateurs peuvent créer des administrateurs.');
+		}
+
+		const groups = [
+			...new Set(selectedGroups.filter((group): group is string => typeof group === 'string'))
+		];
+		const availableGroups = access.isAdmin ? new Set(await getAllGroups()) : new Set(access.groups);
+		if (!hasOnlyAllowedGroups(groups, availableGroups)) {
+			error(403, 'Vous ne pouvez attribuer que les groupes auxquels vous avez accès.');
+		}
+		if (role !== 'admin' && groups.length === 0) {
+			return fail(400, {
+				message: 'Un manager ou un vendeur doit être affecté à au moins un groupe.'
+			});
 		}
 
 		const existingUser = await getUserByUid(uid);
 		if (!existingUser) return fail(404, { message: 'Cet utilisateur est introuvable.' });
-		const added = await addManagedUserRole(uid, role);
+		if (!access.isAdmin && !hasOnlyAllowedGroups(existingUser.groups, availableGroups)) {
+			error(403, 'Vous ne pouvez affecter un rôle qu’à un utilisateur de vos groupes.');
+		}
+		const added = await addManagedUserRole(uid, role, groups);
 		if (!added) {
 			return fail(409, { message: 'Cet utilisateur possède déjà un rôle d’administration.' });
 		}
@@ -128,16 +232,14 @@ export const actions: Actions = {
 			userUid: existingUser.uid,
 			userName: `${existingUser.firstName} ${existingUser.lastName}`.trim(),
 			userEmail: existingUser.email,
-			actorUid: admin.uid,
-			actorName: `${admin.firstName} ${admin.lastName}`.trim(),
+			actorUid: access.uid,
+			actorName: `${access.firstName} ${access.lastName}`.trim(),
 			changes: {
 				roles: {
-					before: existingUser.roles.filter((existingRole) => isManagedRole(existingRole)),
-					after: [
-						...existingUser.roles.filter((existingRole) => isManagedRole(existingRole)),
-						role
-					].sort()
-				}
+					before: existingUser.roles.filter(isManagedRole),
+					after: [...existingUser.roles.filter(isManagedRole), role].sort()
+				},
+				groups: { before: existingUser.groups, after: groups }
 			}
 		});
 

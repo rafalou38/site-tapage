@@ -61,6 +61,8 @@ export interface ShopOrder {
 	unitPriceCents?: number;
 	totalPriceCents?: number;
 	type: 'order' | 'preorder';
+	status?: 'pending' | 'processing' | 'deleting' | 'delivered';
+	deliveredAt?: Date;
 	userUid: string;
 	userName: string;
 	userEmail: string;
@@ -75,10 +77,13 @@ export interface AuditEvent {
 		| 'product.deleted'
 		| 'stock.updated'
 		| 'user.added'
-		| 'user.access.updated';
+		| 'user.access.updated'
+		| 'order.delivered'
+		| 'order.deleted';
 	productPath?: string;
 	productName?: string;
 	group?: string;
+	orderId?: string;
 	userUid?: string;
 	userName?: string;
 	userEmail?: string;

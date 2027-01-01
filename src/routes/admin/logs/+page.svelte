@@ -19,6 +19,10 @@
 				return 'Utilisateur ajouté';
 			case 'user.access.updated':
 				return 'Accès utilisateur modifié';
+			case 'order.delivered':
+				return 'Commande livrée';
+			case 'order.deleted':
+				return 'Commande supprimée';
 			default:
 				return event;
 		}
@@ -59,7 +63,10 @@
 			product: 'Fiche produit',
 			stock: 'Stock',
 			roles: 'Rôles',
-			groups: 'Groupes'
+			groups: 'Groupes',
+			status: 'État',
+			deliveredQuantity: 'Quantité livrée',
+			order: 'Commande'
 		};
 		return labels[field] ?? field;
 	}
