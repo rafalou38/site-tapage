@@ -22,6 +22,27 @@
 					: 0
 	);
 	const totalPriceCents = $derived((selectedStock?.priceCents ?? 0) * quantity);
+	const action = $derived.by(() => {
+		if (selectedStock?.available) {
+			return {
+				label: 'Réserver maintenant',
+				icon: 'mdi:check-circle-outline',
+				hint: 'Réservation immédiate · paiement bientôt disponible'
+			};
+		}
+		if (data.product.allowPreorder) {
+			return {
+				label: 'Précommander',
+				icon: 'mdi:clock-outline',
+				hint: 'La date de ta précommande fixe ton rang dans la liste d’attente.'
+			};
+		}
+		return {
+			label: 'Indisponible',
+			icon: 'mdi:close-circle-outline',
+			hint: 'Cette variante est actuellement épuisée.'
+		};
+	});
 
 	function formatPrice(cents: number | null) {
 		if (cents === null) return 'Prix à venir';
@@ -47,7 +68,7 @@
 			class="inline-flex items-center gap-2 rounded-full px-3 py-2 text-sm text-neutral-600 transition hover:bg-white hover:text-neutral-950"
 		>
 			<Icon icon="mdi:arrow-left" class="size-4" />
-			La boutique
+			Boutique
 		</a>
 
 		<article class="mt-4 overflow-hidden rounded-2xl bg-white sm:grid sm:grid-cols-2">
@@ -113,9 +134,13 @@
 								type="button"
 								class={[
 									'min-w-14 rounded-full border px-4 py-2 text-sm transition',
-									activeVariant === variant.name
-										? 'border-neutral-950 bg-neutral-950 text-white'
-										: 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400'
+									variant.available === 0 && !data.product.allowPreorder
+										? activeVariant === variant.name
+											? 'border-neutral-400 bg-neutral-200 text-neutral-500'
+											: 'border-neutral-200 bg-neutral-100 text-neutral-400 hover:border-neutral-300'
+										: activeVariant === variant.name
+											? 'border-neutral-950 bg-neutral-950 text-white'
+											: 'border-neutral-200 bg-white text-neutral-700 hover:border-neutral-400'
 								]}
 								aria-pressed={selectedVariant === variant.name}
 								onclick={() => (selectedVariant = variant.name)}
@@ -126,28 +151,13 @@
 					</div>
 					{#if selectedStock}
 						<p class="mt-3 text-xs text-neutral-500">
-							{#if selectedStock.preordered > 0}
-								{selectedStock.preordered} précommande{selectedStock.preordered > 1 ? 's' : ''} déjà en
-								attente · les nouvelles demandes rejoignent la file
-							{:else if selectedStock.available > 0}
+							{#if selectedStock.available > 0}
 								{selectedStock.available} disponible{selectedStock.available > 1 ? 's' : ''}
 							{:else if data.product.allowPreorder}
-								{#if selectedStock.preordered > 0}
-									{selectedStock.preordered} précommande{selectedStock.preordered > 1 ? 's' : ''} déjà
-									en attente · précommande ouverte
-								{:else}
-									Plus de stock pour le moment · précommande ouverte
-								{/if}
+								Plus de stock pour le moment · précommande ouverte
 							{:else}
 								Indisponible pour le moment
 							{/if}
-						</p>
-					{/if}
-					{#if selectedStock?.priceCents !== null && selectedStock?.priceCents !== undefined}
-						<p class="mt-2 text-sm font-medium text-neutral-700">
-							{formatPrice(selectedStock.priceCents)}{quantity > 1
-								? ` · total ${formatPrice(totalPriceCents)}`
-								: ''}
 						</p>
 					{/if}
 				</div>
@@ -188,48 +198,37 @@
 					{#if data.user}
 						<form method="POST" class="flex flex-col gap-3">
 							<input type="hidden" name="variant" value={activeVariant} />
-							<label class="text-xs font-medium text-neutral-600">
-								Quantité
-								<input
-									type="number"
-									name="quantity"
-									min="1"
-									max={maxQuantity || undefined}
-									bind:value={quantity}
-									required
-									class="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-base text-neutral-950 focus:border-emerald-600 focus:outline-none"
-								/>
-							</label>
+							<div class="flex items-end gap-3">
+								<label class="flex-1 text-xs font-medium text-neutral-600">
+									Quantité
+									<input
+										type="number"
+										name="quantity"
+										min="1"
+										max={maxQuantity || undefined}
+										bind:value={quantity}
+										required
+										class="mt-1 w-full rounded-lg border border-neutral-200 bg-white px-3 py-2.5 text-base text-neutral-950 focus:border-emerald-600 focus:outline-none"
+									/>
+								</label>
+								{#if maxQuantity > 0 && selectedStock?.priceCents != null}
+									<div class="pb-2.5 text-right">
+										<p class="text-xs text-neutral-500">Total</p>
+										<p class="text-base font-semibold text-neutral-950">
+											{formatPrice(totalPriceCents)}
+										</p>
+									</div>
+								{/if}
+							</div>
 							<button
 								type="submit"
-								disabled={maxQuantity === 0 || selectedStock?.priceCents === null}
+								disabled={maxQuantity === 0 || selectedStock?.priceCents == null}
 								class="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-emerald-700 px-5 py-3 text-sm font-semibold text-white transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-neutral-300"
 							>
-								<Icon
-									icon={selectedStock?.available && !selectedStock.preordered
-										? 'mdi:check-circle-outline'
-										: 'mdi:clock-outline'}
-									class="size-5"
-								/>
-								{selectedStock?.preordered
-									? data.product.allowPreorder
-										? 'Rejoindre la file de précommande'
-										: 'Précommandes en cours'
-									: selectedStock?.available
-										? 'Commander maintenant'
-										: data.product.allowPreorder
-											? 'Précommander'
-											: 'Indisponible'}
+								<Icon icon={action.icon} class="size-5" />
+								<span>{action.label}</span>
 							</button>
-							<p class="text-center text-xs text-neutral-400">
-								{selectedStock?.preordered
-									? 'Les demandes sont traitées dans l’ordre d’arrivée.'
-									: selectedStock?.available
-										? 'Réservation immédiate · paiement bientôt disponible'
-										: data.product.allowPreorder
-											? 'La date de ta précommande fixe ton rang dans la liste d’attente.'
-											: 'Cette variante est actuellement épuisée.'}
-							</p>
+							<p class="text-center text-xs leading-5 text-neutral-500">{action.hint}</p>
 						</form>
 					{:else}
 						<a

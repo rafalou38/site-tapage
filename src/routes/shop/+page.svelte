@@ -57,10 +57,10 @@
 </script>
 
 <svelte:head>
-	<title>La boutique — Tapage</title>
+	<title>Boutique ENSTA</title>
 	<meta
 		name="description"
-		content="Découvrez les produits proposés par les associations de Tapage."
+		content="Découvrez les produits proposés par les associations de l'ENSTA."
 	/>
 </svelte:head>
 
@@ -69,7 +69,7 @@
 >
 	<div class="mx-auto max-w-6xl">
 		<header class="mb-6">
-			<p class="text-sm font-medium text-emerald-700">Les assos de Tapage</p>
+			<!-- <p class="text-sm font-medium text-emerald-700">Les assos de l'ENSTA</p> -->
 			<h1 class="mt-1 text-3xl font-semibold tracking-tight text-neutral-950 sm:text-4xl">
 				Boutique
 			</h1>

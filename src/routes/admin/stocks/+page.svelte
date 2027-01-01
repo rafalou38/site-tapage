@@ -31,7 +31,7 @@
 	function getAvailable(product: (typeof data.products)[number], variant: string) {
 		return Math.max(
 			0,
-			getQuantity(product, variant) - getOrdered(product, variant) - getPreordered(product, variant)
+			getQuantity(product, variant) - getOrdered(product, variant)// - getPreordered(product, variant)
 		);
 	}
 </script>
@@ -145,12 +145,13 @@
 																	<span aria-label="moins">−</span>
 																	<span class="text-amber-300">
 																		{getOrdered(product, variant)}
-																	</span>
-																	<span aria-label="moins">−</span>
-																	<span class="text-amber-200">
-																		{getPreordered(product, variant)}
 																	</span>)
 																</span>
+																{#if getPreordered(product, variant) > 0}
+																	<span class="text-xs text-amber-200">
+																		+ {getPreordered(product, variant)} préco
+																	</span>
+																{/if}
 															</span>
 														{/each}
 														<span
@@ -184,18 +185,10 @@
 																			aria-label={`Stock réel ${variant} — ${product.name}`}
 																			class="w-full rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm text-neutral-100 focus:border-indigo-400 focus:outline-none"
 																		/>
-																		<span class="mt-1 block text-[11px] text-neutral-500">
-																			{getOrdered(product, variant)} commandé ·
-																			{getPreordered(product, variant)} précommandé
-																		</span>
 																	</label>
 																{/each}
 															</div>
 															<div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-																<p class="text-xs text-neutral-500">
-																	Les valeurs commandées et précommandées seront calculées quand ces
-																	fonctions seront disponibles.
-																</p>
 																<button
 																	type="submit"
 																	class="inline-flex items-center gap-2 rounded-md bg-indigo-500 px-3 py-2 text-sm font-medium text-white transition-colors hover:bg-indigo-400"
