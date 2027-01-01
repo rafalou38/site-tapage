@@ -5,11 +5,15 @@
 	let { data, form }: PageProps = $props();
 	let search = $state('');
 	let orderTypeFilter = $state<'all' | 'order' | 'preorder'>('all');
+	let deliveryFilter = $state<'pending' | 'delivered'>('pending');
 
 	let filteredOrders = $derived.by(() => {
 		const query = search.trim().toLocaleLowerCase('fr-FR');
 		return data.orders.filter(
 			(order) =>
+				(deliveryFilter === 'delivered'
+					? order.status === 'delivered'
+					: order.status !== 'delivered') &&
 				(orderTypeFilter === 'all' || order.type === orderTypeFilter) &&
 				(!query ||
 					[order.userName, order.userEmail, order.userUid]
@@ -26,7 +30,19 @@
 	}
 
 	function countOrders(type: 'order' | 'preorder') {
-		return data.orders.filter((order) => order.type === type).length;
+		return data.orders.filter(
+			(order) =>
+				order.type === type &&
+				(deliveryFilter === 'delivered'
+					? order.status === 'delivered'
+					: order.status !== 'delivered')
+		).length;
+	}
+
+	function countByDelivery(status: 'pending' | 'delivered') {
+		return data.orders.filter((order) =>
+			status === 'delivered' ? order.status === 'delivered' : order.status !== 'delivered'
+		).length;
 	}
 
 	function countPendingPreorders() {
@@ -172,7 +188,24 @@
 
 		<div class="mb-3 flex flex-wrap items-center justify-between gap-3">
 			<div class="flex flex-wrap gap-2" aria-label="Filtrer les commandes">
-				{#each [{ value: 'all', label: `Toutes (${data.orders.length})` }, { value: 'order', label: `Commandes (${countOrders('order')})` }, { value: 'preorder', label: `Précommandes (${countOrders('preorder')})` }] as filter (filter.value)}
+				{#each [{ value: 'pending', label: `Non livrées (${countByDelivery('pending')})` }, { value: 'delivered', label: `Livrées (${countByDelivery('delivered')})` }] as filter (filter.value)}
+					<button
+						type="button"
+						aria-pressed={deliveryFilter === filter.value}
+						class={[
+							'rounded-md border px-3 py-1.5 text-xs font-medium transition-colors',
+							deliveryFilter === filter.value
+								? 'border-indigo-400/40 bg-indigo-500/15 text-indigo-200'
+								: 'border-neutral-700 text-neutral-400 hover:bg-neutral-800'
+						]}
+						onclick={() => (deliveryFilter = filter.value as typeof deliveryFilter)}
+					>
+						{filter.label}
+					</button>
+				{/each}
+			</div>
+			<div class="flex flex-wrap gap-2" aria-label="Filtrer par type">
+				{#each [{ value: 'all', label: `Toutes (${countByDelivery(deliveryFilter)})` }, { value: 'order', label: `Commandes (${countOrders('order')})` }, { value: 'preorder', label: `Précommandes (${countOrders('preorder')})` }] as filter (filter.value)}
 					<button
 						type="button"
 						aria-pressed={orderTypeFilter === filter.value}
